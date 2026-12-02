@@ -20,6 +20,17 @@
                 sortOrder="1"/>
     </type>
 
+    <!-- Plugin - Free method is not available while the quote has a finance cost -->
+    <type name="Magento\Payment\Model\Method\Free">
+        <plugin name="mercadopago_free_method_finance_cost"
+                type="MercadoPago\AdbPayment\Plugin\FreeMethodFinanceCost"/>
+    </type>
+
+    <type name="Magento\Quote\Model\Cart\TotalsConverter">
+        <plugin name="mercadopago_finance_cost_segment_base_amount"
+                type="MercadoPago\AdbPayment\Plugin\FinanceCostTotalSegmentBaseAmount"/>
+    </type>
+
     <!-- Console -->
     <type name="Magento\Framework\Console\CommandList">
         <arguments>

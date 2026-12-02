@@ -8,6 +8,7 @@
 namespace MercadoPago\AdbPayment\Gateway\Request;
 
 use InvalidArgumentException;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Payment\Gateway\Data\PaymentDataObjectInterface;
 use Magento\Payment\Gateway\Request\BuilderInterface;
 use Magento\Payment\Model\InfoInterface;
@@ -52,6 +53,21 @@ class TransactionInfoDataRequest implements BuilderInterface
     public const NUM_CARDS = 2;
 
     /**
+     * Tolerance accepted between the sum of the card amounts and the order total.
+     */
+    public const AMOUNT_TOLERANCE = 0.01;
+
+    /**
+     * Tolerance for sites whose amounts have no decimals (one currency unit).
+     */
+    public const AMOUNT_TOLERANCE_WITHOUT_DECIMALS = 1;
+
+    /**
+     * Sites whose amounts are formatted without decimals (see Config::formatPrice).
+     */
+    public const SITES_WITHOUT_DECIMALS = ['MCO', 'MLC'];
+
+    /**
      * @var SubjectReader
      */
     protected $subjectReader;
@@ -85,6 +101,8 @@ class TransactionInfoDataRequest implements BuilderInterface
      * Build.
      *
      * @param array $buildSubject
+     *
+     * @throws LocalizedException
      */
     public function build(array $buildSubject)
     {
@@ -98,6 +116,8 @@ class TransactionInfoDataRequest implements BuilderInterface
         $payment = $paymentDO->getPayment();
         $order = $paymentDO->getOrder();
         $result = [];
+
+        $this->validateCardAmounts($payment, $order);
 
         $result = $this->getDataPaymetTwoCc($payment, $order);
 
@@ -132,4 +152,60 @@ class TransactionInfoDataRequest implements BuilderInterface
         return $instruction;
     }
 
+    /**
+     * Refuse the payment when the card amounts do not add up to the order total.
+     *
+     * The amount charged on each card comes from the checkout (card_{i}_amount), so before calling
+     * Mercado Pago each amount must be positive and their sum must match the order grand total, the
+     * same value sent as transaction_amount, within AMOUNT_TOLERANCE (one unit on sites without decimals).
+     *
+     * @param InfoInterface $payment
+     * @param mixed         $order
+     *
+     * @throws LocalizedException
+     *
+     * @return void
+     */
+    protected function validateCardAmounts($payment, $order)
+    {
+        $storeId = $order->getStoreId();
+        $grandTotal = $this->config->formatPrice($payment->getOrder()->getGrandTotal(), $storeId);
+        $cardsTotal = 0.0;
+
+        for ($i = 0; $i < self::NUM_CARDS; $i++) {
+            $cardAmount = $payment->getAdditionalInformation('card_'.$i.'_amount');
+
+            if (!is_numeric($cardAmount)) {
+                throw $this->cardAmountsMismatch();
+            }
+
+            $cardAmount = $this->config->formatPrice($cardAmount, $storeId);
+
+            if (!is_finite($cardAmount) || $cardAmount <= 0) {
+                throw $this->cardAmountsMismatch();
+            }
+
+            $cardsTotal += $cardAmount;
+        }
+
+        $tolerance = in_array($this->config->getMpSiteId($storeId), self::SITES_WITHOUT_DECIMALS, true)
+            ? self::AMOUNT_TOLERANCE_WITHOUT_DECIMALS
+            : self::AMOUNT_TOLERANCE;
+
+        if (round(abs($cardsTotal - $grandTotal), 2) > $tolerance) {
+            throw $this->cardAmountsMismatch();
+        }
+    }
+
+    /**
+     * Build the exception used when the card amounts do not match the order total.
+     *
+     * @return LocalizedException
+     */
+    private function cardAmountsMismatch()
+    {
+        return new LocalizedException(
+            __('The card amounts do not match the order total. Please review the amounts and try again.')
+        );
+    }
 }

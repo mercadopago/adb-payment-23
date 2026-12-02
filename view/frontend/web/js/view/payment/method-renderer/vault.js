@@ -15,7 +15,8 @@ define([
     'mage/translate',
     'MercadoPago_AdbPayment/js/action/checkout/set-finance-cost',
     'Magento_Ui/js/model/messageList',
-    'MercadoPago_AdbPayment/js/view/payment/method-renderer/validate-form-security'
+    'MercadoPago_AdbPayment/js/view/payment/method-renderer/validate-form-security',
+    'MercadoPago_AdbPayment/js/model/finance-cost'
 ], function (
     _,
     $,
@@ -27,7 +28,8 @@ define([
     $t,
     setFinanceCost,
     messageList,
-    validateFormSF
+    validateFormSF,
+    financeCost
 ) {
     'use strict';
 
@@ -137,14 +139,8 @@ define([
             });
 
             quote.totals.subscribe((value) => {
-                var financeCostAmount = 0;
-
-                _.map(quote.totals()['total_segments'], (segment) => {
-                    if (segment['code'] === 'finance_cost_amount') {
-                        financeCostAmount = segment['value'];
-                    }
-                });
-                self.amount(value.base_grand_total - financeCostAmount);
+                // The finance cost segment is in quote currency: subtract its base currency value.
+                self.amount(financeCost.getBaseAmountWithoutFinanceCost(value));
             });
 
             self.amount.subscribe((value) => {

@@ -14,7 +14,8 @@ define([
     'Magento_Catalog/js/price-utils',
     'Magento_Checkout/js/model/payment/additional-validators',
     'MercadoPago_AdbPayment/js/view/payment/method-renderer/validate-form-security',
-    'Magento_Checkout/js/action/redirect-on-success'
+    'Magento_Checkout/js/action/redirect-on-success',
+    'MercadoPago_AdbPayment/js/model/finance-cost'
 ], function (
     _,
     $,
@@ -25,6 +26,7 @@ define([
     additionalValidators,
     validateFormSecurity,
     redirectOnSuccessAction,
+    financeCost,
  ) {
     'use strict';
     return Component.extend({
@@ -77,7 +79,7 @@ define([
          */
         initialize() {
             let self = this;
-
+            
             quote.paymentMethod.subscribe(function(method){
                 self.resetFirstCard();
             }, null, 'change');
@@ -117,10 +119,8 @@ define([
             quote.totals.subscribe((value) => {
                 const self = this;
 
-                const fcObject = value.total_segments.filter(segment => segment.code === 'finance_cost_amount')[0] ?? null
-                const financeCostAmount = fcObject && fcObject.value ? fcObject.value : 0;
-
-                const newAmount = self.FormattedCurrencyToInstallments(value.base_grand_total - financeCostAmount);
+                // The finance cost segment is in quote currency: subtract its base currency value.
+                const newAmount = self.FormattedCurrencyToInstallments(financeCost.getBaseAmountWithoutFinanceCost(value));
                 const amount = self.amount();
 
                 self.amount(newAmount);
@@ -131,8 +131,8 @@ define([
 
                 const firstCardAmount = self.FormattedCurrencyToInstallments(self.inputValueProgress());
 
-                const currentCardAmount = self.cardIndex() == 0
-                    ? self.FormattedCurrencyToInstallments(firstCardAmount)
+                const currentCardAmount = self.cardIndex() == 0 
+                    ? self.FormattedCurrencyToInstallments(firstCardAmount) 
                     : self.FormattedCurrencyToInstallments(newAmount - firstCardAmount);
 
                 if (currentCardAmount !== self.installmentsAmount()) {
@@ -378,7 +378,7 @@ define([
             if (this.getMpSiteId() === 'MCO' || this.getMpSiteId() === 'MLC') {
                 return true;
             }
-
+            
             return false;
         },
 
@@ -415,7 +415,7 @@ define([
 
             return 'second-card-opened-form';
         },
-
+        
         resetFirstCard() {
             this.editFirstCard();
             this.mpPayerDocument('');

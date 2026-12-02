@@ -11,6 +11,7 @@ namespace MercadoPago\AdbPayment\Observer;
 use Magento\Framework\Event\Observer;
 use Magento\Payment\Observer\AbstractDataAssignObserver;
 use Magento\Quote\Api\Data\PaymentInterface;
+use MercadoPago\AdbPayment\Model\FinanceCost\CardFinanceCost;
 
 /**
  * Payment data assignment class by card.
@@ -68,6 +69,20 @@ class DataAssignObserverTwoCc extends AbstractDataAssignObserver
     ];
 
     /**
+     * @var CardFinanceCost
+     */
+    protected $cardFinanceCost;
+
+    /**
+     * @param CardFinanceCost $cardFinanceCost
+     */
+    public function __construct(
+        CardFinanceCost $cardFinanceCost
+    ) {
+        $this->cardFinanceCost = $cardFinanceCost;
+    }
+
+    /**
      * Execute.
      *
      * @param Observer $observer
@@ -97,5 +112,14 @@ class DataAssignObserverTwoCc extends AbstractDataAssignObserver
                 }
             }
         }
+
+        // The card costs sent by the checkout are not trusted: use the validated quote values.
+        $financeCostKeys = [];
+
+        for ($i = 0; $i < self::MAX_CARDS; $i ++) {
+            $financeCostKeys[$i] = str_replace('{COUNT}', $i, self::CARD_FINANCE_COST);
+        }
+
+        $this->cardFinanceCost->assignTwoCardsFromQuote($paymentInfo, $financeCostKeys);
     }
 }
