@@ -11,9 +11,15 @@ namespace MercadoPago\AdbPayment\Observer;
 use Magento\Framework\Event\Observer;
 use Magento\Payment\Observer\AbstractDataAssignObserver;
 use Magento\Quote\Api\Data\PaymentInterface;
+use MercadoPago\AdbPayment\Model\FinanceCost\CardFinanceCost;
 
 /**
  * Payment data assignment class by vault.
+ *
+ * Note: the vault facade is Magento\Vault\Model\Method\Vault, whose assignData() dispatches
+ * payment_method_assign_data_vault* and the card method event, never
+ * payment_method_assign_data_mercadopago_adbpayment_cc_vault; saved-card data is assigned by
+ * DataAssignObserverCc.
  */
 class DataAssignObserverCcVault extends AbstractDataAssignObserver
 {
@@ -73,9 +79,22 @@ class DataAssignObserverCcVault extends AbstractDataAssignObserver
         self::CC_EXP_M,
         self::CC_EXP_Y,
         self::CC_INSTALLMENTS,
-        self::CARD_FINANCE_COST,
         self::MP_USER_ID,
     ];
+
+    /**
+     * @var CardFinanceCost
+     */
+    protected $cardFinanceCost;
+
+    /**
+     * @param CardFinanceCost $cardFinanceCost
+     */
+    public function __construct(
+        CardFinanceCost $cardFinanceCost
+    ) {
+        $this->cardFinanceCost = $cardFinanceCost;
+    }
 
     /**
      * Execute.
@@ -106,5 +125,8 @@ class DataAssignObserverCcVault extends AbstractDataAssignObserver
                 }
             }
         }
+
+        // The finance cost sent by the checkout is not trusted: use the validated quote value.
+        $this->cardFinanceCost->assignFromQuote($paymentInfo, self::CARD_FINANCE_COST);
     }
 }

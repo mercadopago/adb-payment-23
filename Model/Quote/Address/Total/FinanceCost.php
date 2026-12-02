@@ -16,6 +16,8 @@ use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address\Total;
 use Magento\Quote\Model\Quote\Address\Total\AbstractTotal;
 use Magento\Quote\Model\QuoteValidator;
+use MercadoPago\AdbPayment\Model\FinanceCost\CardFinanceCost;
+use MercadoPago\AdbPayment\Plugin\FinanceCostTotalSegmentBaseAmount;
 
 /**
  * Model for implementing the Finance Cost in Order totals.
@@ -38,20 +40,28 @@ class FinanceCost extends AbstractTotal
     protected $payment;
 
     /**
+     * @var CardFinanceCost
+     */
+    protected $cardFinanceCost;
+
+    /**
      * Payment FinanceCost constructor.
      *
-     * @param QuoteValidator   $quoteValidator
-     * @param Session          $checkoutSession
-     * @param PaymentInterface $payment
+     * @param QuoteValidator       $quoteValidator
+     * @param Session              $checkoutSession
+     * @param PaymentInterface     $payment
+     * @param CardFinanceCost      $cardFinanceCost
      */
     public function __construct(
         QuoteValidator $quoteValidator,
         Session $checkoutSession,
-        PaymentInterface $payment
+        PaymentInterface $payment,
+        CardFinanceCost $cardFinanceCost
     ) {
         $this->quoteValidator = $quoteValidator;
         $this->checkoutSession = $checkoutSession;
         $this->payment = $payment;
+        $this->cardFinanceCost = $cardFinanceCost;
     }
 
     /**
@@ -77,6 +87,19 @@ class FinanceCost extends AbstractTotal
         $financeCost = $quote->getFinanceCostAmount();
         $baseFinanceCost = $quote->getBaseFinanceCostAmount();
 
+        if (($financeCost || $baseFinanceCost)
+            && (!$this->cardFinanceCost->appliesToMethod($this->getPaymentMethod($quote))
+                || !$this->isCoherentWithTotals($total, $financeCost, $baseFinanceCost))
+        ) {
+            // Only Mercado Pago card payments carry a finance cost, and it never takes the grand total
+            // to zero or below (e.g. after the cart changed): otherwise drop it from the quote too, so
+            // the order conversion stays consistent.
+            $financeCost = null;
+            $baseFinanceCost = null;
+            $quote->setFinanceCostAmount(null);
+            $quote->setBaseFinanceCostAmount(null);
+        }
+
         $total->setFinanceCostAmount($financeCost);
         $total->setBaseFinanceCostAmount($baseFinanceCost);
 
@@ -87,6 +110,59 @@ class FinanceCost extends AbstractTotal
         $total->setBaseGrandTotal((float) $total->getBaseGrandTotal());
 
         return $this;
+    }
+
+    /**
+     * Get the quote payment method code, if any.
+     *
+     * @param Quote $quote
+     *
+     * @return string|null
+     */
+    private function getPaymentMethod(Quote $quote)
+    {
+        $payment = $quote->getPayment();
+
+        return $payment ? $payment->getMethod() : null;
+    }
+
+    /**
+     * Whether the finance cost is coherent with the totals collected before it.
+     *
+     * Runs after the other quote collectors (see etc/sales.xml), so the total amounts hold the
+     * order amount without finance cost. The base finance cost must follow the same rule as
+     * FinanceCostManagement, and the grand total must stay above zero in both currencies.
+     *
+     * @param Total $total
+     * @param mixed $financeCost
+     * @param mixed $baseFinanceCost
+     *
+     * @return bool
+     */
+    protected function isCoherentWithTotals(Total $total, $financeCost, $baseFinanceCost)
+    {
+        $amount = (float) $total->getGrandTotal() + $this->sumOtherAmounts($total->getAllTotalAmounts());
+        $baseAmount = (float) $total->getBaseGrandTotal()
+            + $this->sumOtherAmounts($total->getAllBaseTotalAmounts());
+
+        return $this->cardFinanceCost->isCoherent($baseFinanceCost, $baseAmount)
+            && is_numeric($financeCost)
+            && round($amount + (float) $financeCost, 2) > 0
+            && round($baseAmount + (float) $baseFinanceCost, 2) > 0;
+    }
+
+    /**
+     * Sum the collected total amounts, leaving the finance cost out.
+     *
+     * @param array $amounts
+     *
+     * @return float
+     */
+    private function sumOtherAmounts(array $amounts)
+    {
+        unset($amounts['finance_cost_amount'], $amounts['base_finance_cost_amount']);
+
+        return (float) array_sum($amounts);
     }
 
     /**
@@ -130,6 +206,8 @@ class FinanceCost extends AbstractTotal
                 'code'  => $this->getCode(),
                 'title' => $labelByFinanceCost,
                 'value' => $financeCost,
+                // Exposed by Plugin\FinanceCostTotalSegmentBaseAmount for the installment calculation.
+                FinanceCostTotalSegmentBaseAmount::BASE_VALUE => $quote->getBaseFinanceCostAmount(),
             ];
         }
 

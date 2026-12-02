@@ -11,7 +11,8 @@
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Sales:etc/sales.xsd">
     <section name="quote">
         <group name="totals">
-            <item name="finance_cost_amount" instance="MercadoPago\AdbPayment\Model\Quote\Address\Total\FinanceCost" sort_order="100"/>
+            <!-- After the other quote collectors and before grand_total (550): FinanceCost checks the collected amounts. -->
+            <item name="finance_cost_amount" instance="MercadoPago\AdbPayment\Model\Quote\Address\Total\FinanceCost" sort_order="500"/>
         </group>
     </section>
     <section name="order_invoice">
