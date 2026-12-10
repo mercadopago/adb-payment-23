@@ -1,76 +1,54 @@
 <?php
+/**
+ * Copyright © MercadoPago. All rights reserved.
+ *
+ * @author      Mercado Pago
+ * @license     See LICENSE for license details.
+ */
 
 namespace MercadoPago\AdbPayment\Cron;
 
-use Magento\Payment\Model\Method\Logger;
-use Magento\Sales\Model\Order;
-use Magento\Sales\Model\ResourceModel\Order\CollectionFactory;
 use MercadoPago\AdbPayment\Gateway\Config\ConfigPaymentMethodsOff;
-use MercadoPago\AdbPayment\Model\Console\Command\Notification\FetchStatus;
 
 /**
  * CronTab for fetch Payment Methods Off Order Status.
+ *
+ * Batches, cursor and logs in AbstractFetchOrderStatus.
  */
-class FetchPaymentMethodsOffOrderStatus
+class FetchPaymentMethodsOffOrderStatus extends AbstractFetchOrderStatus
 {
     /**
-     * @var Logger
+     * Flag (table flag) with the cursor of the reconciliation.
      */
-    protected $logger;
+    public const CURSOR_FLAG_CODE = 'mercadopago_fetch_payment_methods_off_order_status_cursor';
 
     /**
-     * @var FetchStatus
-     */
-    protected $fetchStatus;
-
-    /**
-     * @var CollectionFactory
-     */
-    protected $collectionFactory;
-
-    /**
-     * Constructor.
+     * Payment method of the orders reconciled.
      *
-     * @param Logger            $logger
-     * @param FetchStatus       $fetchStatus
-     * @param CollectionFactory $collectionFactory
+     * @return string
      */
-    public function __construct(
-        Logger $logger,
-        FetchStatus $fetchStatus,
-        CollectionFactory $collectionFactory
-    ) {
-        $this->logger = $logger;
-        $this->fetchStatus = $fetchStatus;
-        $this->collectionFactory = $collectionFactory;
+    protected function getPaymentMethod(): string
+    {
+        return ConfigPaymentMethodsOff::METHOD;
     }
 
     /**
-     * Execute the cron.
+     * Name of the payment method in the logs.
      *
-     * @return void
+     * @return string
      */
-    public function execute()
+    protected function getLabel(): string
     {
-        $orders = $this->collectionFactory->create()
-                    ->addFieldToFilter('state', Order::STATE_NEW);
+        return 'Payment Methods Off';
+    }
 
-        $orders->getSelect()
-                ->join(
-                    ['sop' => 'sales_order_payment'],
-                    'main_table.entity_id = sop.parent_id',
-                    ['method']
-                )
-                ->where('sop.method = ?', ConfigPaymentMethodsOff::METHOD);
-
-        foreach ($orders as $order) {
-            $orderId = $order->getEntityId();
-
-            $this->logger->debug([
-                'fetch'   => 'Fetch Status Payment Methods Off for Order Id '.$orderId,
-            ]);
-
-            $this->fetchStatus->fetch($orderId);
-        }
+    /**
+     * Code of the flag that keeps the cursor.
+     *
+     * @return string
+     */
+    protected function getCursorFlagCode(): string
+    {
+        return self::CURSOR_FLAG_CODE;
     }
 }

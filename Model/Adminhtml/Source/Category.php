@@ -15,6 +15,7 @@ use Magento\Framework\Option\ArrayInterface;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config as MercadoPagoConfig;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 
 /**
  * Categories Options in Mercado Pago.
@@ -42,21 +43,29 @@ class Category implements ArrayInterface
     protected $httpClientFactory;
 
     /**
+     * @var LogSanitizer
+     */
+    protected $logSanitizer;
+
+    /**
      * @param Logger            $logger
      * @param MercadoPagoConfig $mercadopagoConfig
      * @param Json              $json
      * @param ZendClientFactory $httpClientFactory
+     * @param LogSanitizer      $logSanitizer
      */
     public function __construct(
         Logger $logger,
         MercadoPagoConfig $mercadopagoConfig,
         Json $json,
-        ZendClientFactory $httpClientFactory
+        ZendClientFactory $httpClientFactory,
+        LogSanitizer $logSanitizer
     ) {
         $this->logger = $logger;
         $this->mercadopagoConfig = $mercadopagoConfig;
         $this->json = $json;
         $this->httpClientFactory = $httpClientFactory;
+        $this->logSanitizer = $logSanitizer;
     }
 
     /**
@@ -104,12 +113,16 @@ class Category implements ArrayInterface
         try {
             $result = $client->request()->getBody();
             $response = $this->json->unserialize($result);
-            $this->logger->debug([$client]);
-            $this->logger->debug($response);
+            // Never the client object: its dump carries the Authorization header.
+            $this->logger->debug($this->logSanitizer->sanitize([
+                'url'      => $uri.'/item_categories',
+                'method'   => ZendClient::GET,
+                'response' => $response,
+            ]));
 
             return $response;
         } catch (Exception $e) {
-            $this->logger->debug(['error' => $e->getMessage()]);
+            $this->logger->debug($this->logSanitizer->sanitize(['error' => $e->getMessage()]));
 
             return [];
         }

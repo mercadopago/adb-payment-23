@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c121b35057d06a795bf7a6de0a5fea1f",
+    "content-hash": "12770c1ccc1f78acf0de4edfd6659076",
     "packages": [
         {
             "name": "colinmollenhour/credis",

@@ -17,6 +17,7 @@ use Magento\Payment\Gateway\Http\ClientInterface;
 use Magento\Payment\Gateway\Http\TransferInterface;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 
 /**
  * Communication with the Gateway to create a payment by Checkout Pro.
@@ -59,21 +60,29 @@ class CreateOrderPaymentCheckoutProClient implements ClientInterface
     protected $json;
 
     /**
+     * @var LogSanitizer
+     */
+    protected $logSanitizer;
+
+    /**
      * @param Logger            $logger
      * @param ZendClientFactory $httpClientFactory
      * @param Config            $config
      * @param Json              $json
+     * @param LogSanitizer      $logSanitizer
      */
     public function __construct(
         Logger $logger,
         ZendClientFactory $httpClientFactory,
         Config $config,
-        Json $json
+        Json $json,
+        LogSanitizer $logSanitizer
     ) {
         $this->config = $config;
         $this->httpClientFactory = $httpClientFactory;
         $this->logger = $logger;
         $this->json = $json;
+        $this->logSanitizer = $logSanitizer;
     }
 
     /**
@@ -117,14 +126,15 @@ class CreateOrderPaymentCheckoutProClient implements ClientInterface
             throw new Exception('Invalid JSON was returned by the gateway');
         }
 
-        unset($clientHeaders['Authorization']);
         $this->logger->debug(
-            [
-                'url'      => $url.'/v1/asgard/preferences',
-                'header'   => $this->json->serialize($clientHeaders),
-                'request'  => $serializeResquest,
-                'response' => $this->json->serialize($responseBody),
-            ]
+            $this->logSanitizer->sanitize(
+                [
+                    'url'      => $url.'/v1/asgard/preferences',
+                    'header'   => $this->json->serialize($this->logSanitizer->sanitizeHeaders($clientHeaders)),
+                    'request'  => $serializeResquest,
+                    'response' => $responseBody,
+                ]
+            )
         );
 
         return $response;

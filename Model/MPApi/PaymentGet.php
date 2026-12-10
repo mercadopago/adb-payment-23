@@ -14,6 +14,7 @@ use Magento\Framework\HTTP\ZendClient;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 
 class PaymentGet {
 
@@ -25,12 +26,20 @@ class PaymentGet {
 
     protected $logger;
 
-    public function __construct(Config $config, ZendClientFactory $httpClientFactory, Json $json, Logger $logger)
-    {
+    protected $logSanitizer;
+
+    public function __construct(
+        Config $config,
+        ZendClientFactory $httpClientFactory,
+        Json $json,
+        Logger $logger,
+        LogSanitizer $logSanitizer
+    ) {
         $this->config = $config;
         $this->httpClientFactory = $httpClientFactory;
         $this->json = $json;
         $this->logger = $logger;
+        $this->logSanitizer = $logSanitizer;
     }
 
     public function get(string $paymentId, string $storeId)
@@ -46,11 +55,11 @@ class PaymentGet {
 
         $responseBody = $client->request()->getBody();
 
-        $this->logger->debug([
+        $this->logger->debug($this->logSanitizer->sanitize([
             'url'      => $url.'/v1/payments/'.$paymentId,
             'method'   => ZendClient::GET,
             'response' => $responseBody
-        ]);
+        ]));
 
         if ($client->request()->getStatus() > 299) {
             throw new \Exception("Invalid request to mp payments: " . $responseBody);

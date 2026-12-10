@@ -1,14 +1,14 @@
-<?php 
+<?php
 
 namespace MercadoPago\Test\Unit\Mock;
 
 class PaymentRefundMock
 {
 
-    public const PAYMENT_REFUND_REQUEST_MOCK = [    
+    public const PAYMENT_REFUND_REQUEST_MOCK = [
         "amount" => 5,
-    ]; 
- 
+    ];
+
     public const PAYMENT_REFUND_RESPONSE_MOCK = [
        "id" => 1009042015,
        "payment_id" => 18552260055,
@@ -35,6 +35,6 @@ class PaymentRefundMock
        "partition_details" => [
            []
        ]
-   ]; 
+   ];
 
 }

@@ -17,6 +17,7 @@ use Magento\Payment\Gateway\Http\ClientInterface;
 use Magento\Payment\Gateway\Http\TransferInterface;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 use MercadoPago\AdbPayment\Gateway\Request\ExtPaymentIdDataRequest;
 
 /**
@@ -67,21 +68,29 @@ class DenyPaymentClient implements ClientInterface
     protected $json;
 
     /**
+     * @var LogSanitizer
+     */
+    protected $logSanitizer;
+
+    /**
      * @param Logger            $logger
      * @param ZendClientFactory $httpClientFactory
      * @param Config            $config
      * @param Json              $json
+     * @param LogSanitizer      $logSanitizer
      */
     public function __construct(
         Logger $logger,
         ZendClientFactory $httpClientFactory,
         Config $config,
-        Json $json
+        Json $json,
+        LogSanitizer $logSanitizer
     ) {
         $this->config = $config;
         $this->httpClientFactory = $httpClientFactory;
         $this->logger = $logger;
         $this->json = $json;
+        $this->logSanitizer = $logSanitizer;
     }
 
     /**
@@ -130,21 +139,21 @@ class DenyPaymentClient implements ClientInterface
                     $data
                 );
             }
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'url'      => $url.'/v1/payments/'.$paymentId,
                     'request'  => $this->json->serialize($sendData),
                     'response' => $this->json->serialize($response),
                 ]
-            );
+            ));
         } catch (InvalidArgumentException $exc) {
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'url'       => $url.'/v1/payments/'.$paymentId,
                     'request'   => $this->json->serialize($sendData),
                     'error'     => $exc->getMessage(),
                 ]
-            );
+            ));
             // phpcs:ignore Magento2.Exceptions.DirectThrow
             throw new Exception('Invalid JSON was returned by the gateway');
         }

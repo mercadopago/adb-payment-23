@@ -53,6 +53,9 @@ class FetchOrderStatus extends Command
      *
      * @param InputInterface  $input
      * @param OutputInterface $output
+     *
+     * @return int 0 when the order was updated from Mercado Pago or already had its payment (nothing to update),
+     *             1 when it was not updated.
      */
     protected function execute(
         InputInterface $input,
@@ -63,7 +66,9 @@ class FetchOrderStatus extends Command
 
         $orderId = $input->getArgument(self::ORDER_ID);
 
-        return $this->fetchStatus->fetch($orderId);
+        $result = $this->fetchStatus->reconcile($orderId);
+
+        return in_array($result, [FetchStatus::RESULT_UPDATED, FetchStatus::RESULT_UNCHANGED], true) ? 0 : 1;
     }
 
     /**

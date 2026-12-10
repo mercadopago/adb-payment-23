@@ -44,6 +44,40 @@ class CheckoutProAddChildPayment extends AbstractModel
     }
 
     /**
+     * Whether add() throws a failure instead of only printing it.
+     *
+     * @var bool
+     */
+    private $throwFailure = false;
+
+    /**
+     * Add the child payment for a webhook notification.
+     *
+     * Same as add(), but a failure (for example a timeout of the Mercado Pago API in the payment update) is
+     * thrown instead of being printed, so the notification controller answers 500 and Mercado Pago sends the
+     * notification again; the order is not saved after the failure. The child transaction saved before the
+     * update is added again with the same txn_id on the resend, which Magento reuses. The console command
+     * keeps calling add(), which only prints the failure.
+     *
+     * @param int    $orderId
+     * @param string $childTransaction
+     *
+     * @throws Exception When the child transaction or the payment update fails.
+     *
+     * @return void
+     */
+    public function addFromNotification($orderId, $childTransaction)
+    {
+        $this->throwFailure = true;
+
+        try {
+            $this->add($orderId, $childTransaction);
+        } finally {
+            $this->throwFailure = false;
+        }
+    }
+
+    /**
      * Command Add.
      *
      * @param int    $orderId
@@ -72,6 +106,10 @@ class CheckoutProAddChildPayment extends AbstractModel
             $payment->update(true);
         } catch (Exception $exc) {
             $this->writeln('<error>'.$exc->getMessage().'</error>');
+
+            if ($this->throwFailure) {
+                throw $exc;
+            }
         }
 
         if ($order->getState() === Order::STATE_PAYMENT_REVIEW) {

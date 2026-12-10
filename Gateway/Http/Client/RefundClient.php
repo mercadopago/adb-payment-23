@@ -17,6 +17,7 @@ use Magento\Payment\Gateway\Http\ClientInterface;
 use Magento\Payment\Gateway\Http\TransferInterface;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 
 /**
  * Communication with Gateway to refund payment.
@@ -104,21 +105,29 @@ class RefundClient implements ClientInterface
     protected $json;
 
     /**
+     * @var LogSanitizer
+     */
+    protected $logSanitizer;
+
+    /**
      * @param Logger            $logger
      * @param ZendClientFactory $httpClientFactory
      * @param Config            $config
      * @param Json              $json
+     * @param LogSanitizer      $logSanitizer
      */
     public function __construct(
         Logger $logger,
         ZendClientFactory $httpClientFactory,
         Config $config,
-        Json $json
+        Json $json,
+        LogSanitizer $logSanitizer
     ) {
         $this->config = $config;
         $this->httpClientFactory = $httpClientFactory;
         $this->logger = $logger;
         $this->json = $json;
+        $this->logSanitizer = $logSanitizer;
     }
 
     /**
@@ -185,21 +194,21 @@ class RefundClient implements ClientInterface
                 );
             }
 
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'url'      => $url.'/v1/payments/'.$paymentId.'/refunds',
                     'request'  => $this->json->serialize($request),
                     'response' => $this->json->serialize($response),
                 ]
-            );
+            ));
         } catch (InvalidArgumentException $exc) {
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'url'       => $url.'/v1/payments/'.$paymentId.'/refunds',
                     'request'   => $this->json->serialize($request),
                     'error'     => $exc->getMessage(),
                 ]
-            );
+            ));
             // phpcs:ignore Magento2.Exceptions.DirectThrow
             throw new Exception('Invalid JSON was returned by the gateway');
         }
@@ -246,22 +255,22 @@ class RefundClient implements ClientInterface
                     $client->setUri($url.'/v1/payments/'.$paymentId.'/refunds');
                     $client->setConfig($clientConfigs);
                     $client->setHeaders($clientHeaders);
-        
+
                     $requestData = (object) array_merge( (array)$request, array( 'metadata' => $metadata ) );
                     $client->setRawData($this->json->serialize($requestData), 'application/json');
-        
+
                     $client->setMethod(ZendClient::POST);
-        
+
                     $responseBody = $client->request()->getBody();
                     $data = $this->json->unserialize($responseBody);
-        
+
                     $refundResponse = array_merge(
                         [
                             self::RESULT_CODE  => 0,
                         ],
                         $data
                     );
-        
+
                     if (isset($data[self::RESPONSE_REFUND_ID])) {
                         $status = $data[self::RESPONSE_STATUS];
                         $refundResponse = array_merge(
@@ -274,24 +283,24 @@ class RefundClient implements ClientInterface
                         $payment->setAdditionalInformation($cardRefundedAmount, $paymentRefundedAmount + $request['amount']);
                         $payment->save();
                     }
-        
-                    $this->logger->debug(
+
+                    $this->logger->debug($this->logSanitizer->sanitize(
                         [
                             'url'      => $url.'/v1/payments/'.$paymentId.'/refunds',
                             'request'  => $this->json->serialize($request),
                             'response' => $this->json->serialize($refundResponse),
                         ]
-                    );
+                    ));
 
                     $response = array_merge($response, $refundResponse);
                 } catch (InvalidArgumentException $exc) {
-                    $this->logger->debug(
+                    $this->logger->debug($this->logSanitizer->sanitize(
                         [
                             'url'       => $url.'/v1/payments/'.$paymentId.'/refunds',
                             'request'   => $this->json->serialize($request),
                             'error'     => $exc->getMessage(),
                         ]
-                    );
+                    ));
                     // phpcs:ignore Magento2.Exceptions.DirectThrow
                     throw new Exception('Invalid JSON was returned by the gateway');
                 }
