@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Approved payments fetched from Mercado Pago no longer fail on PHP installations without the gettext extension.
 - The status reconciliation crons (Pix, Boleto/offline methods, PSE and Webpay) and the `mercadopago:order:fetch_status` command no longer stop on the first order.
 - Notifications (webhooks): an invalid `notification_id` answers HTTP 400; a failure while processing a notification answers HTTP 500, so Mercado Pago sends it again; a resend that changes nothing no longer writes an order comment; an approved notification for a closed order answers 412.
+- A notification or a status reconciliation is skipped only when every saved payment field is the same (payment method, last four digits, installments and expiration included); a change in any of them updates the order.
 - Refunds made directly in Mercado Pago are idempotent when the credit memo fails and the notification is resent.
 - The Checkout Pro expiration cron checks the payments of the preference on Mercado Pago before canceling an order, and keeps the order when in doubt.
 - Two-card checkout keeps the installments chosen for each card when the totals are refreshed.

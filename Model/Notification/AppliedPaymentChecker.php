@@ -104,18 +104,34 @@ class AppliedPaymentChecker
             return false;
         }
 
+        $methodInfo = $paymentDetail[FetchPaymentHandler::PAYMENT_METHOD_INFO] ?? null;
+        $methodInfo = is_array($methodInfo) ? $methodInfo : [];
+
+        // Every field that FetchPaymentHandler::updatePaymentByIndex() saves for the payment, with the value the
+        // notification brings: if one of them changed, the update must run.
         $fields = [
-            FetchPaymentHandler::PAYMENT_ID            => FetchPaymentHandler::ID,
-            FetchPaymentHandler::PAYMENT_STATUS        => FetchPaymentHandler::STATUS,
-            FetchPaymentHandler::PAYMENT_STATUS_DETAIL => FetchPaymentHandler::STATUS_DETAIL,
-            FetchPaymentHandler::PAYMENT_TOTAL_AMOUNT  => FetchPaymentHandler::TOTAL_AMOUNT,
-            FetchPaymentHandler::PAYMENT_PAID_AMOUNT   => FetchPaymentHandler::PAID_AMOUNT,
+            [FetchPaymentHandler::PAYMENT_ID, $paymentDetail[FetchPaymentHandler::ID] ?? null],
+            [FetchPaymentHandler::PAYMENT_TYPE, $paymentDetail[FetchPaymentHandler::PAYMENT_METHOD_ID] ?? null],
+            [FetchPaymentHandler::PAYMENT_STATUS, $paymentDetail[FetchPaymentHandler::STATUS] ?? null],
+            [FetchPaymentHandler::PAYMENT_STATUS_DETAIL, $paymentDetail[FetchPaymentHandler::STATUS_DETAIL] ?? null],
+            [FetchPaymentHandler::PAYMENT_TOTAL_AMOUNT, $paymentDetail[FetchPaymentHandler::TOTAL_AMOUNT] ?? null],
+            [FetchPaymentHandler::PAYMENT_PAID_AMOUNT, $paymentDetail[FetchPaymentHandler::PAID_AMOUNT] ?? null],
+            [FetchPaymentHandler::PAYMENT_CARD_NUMBER, $methodInfo[FetchPaymentHandler::LAST_FOUR_DIGITS] ?? null],
+            [FetchPaymentHandler::PAYMENT_INSTALLMENTS, $methodInfo[FetchPaymentHandler::INSTALLMENTS] ?? null],
         ];
 
-        foreach ($fields as $savedKey => $notifiedKey) {
+        // The handler saves the expiration only when the notification has it.
+        if (isset($methodInfo[FetchPaymentHandler::DATE_OF_EXPIRATION])) {
+            $fields[] = [
+                FetchPaymentHandler::PAYMENT_EXPIRATION,
+                $methodInfo[FetchPaymentHandler::DATE_OF_EXPIRATION],
+            ];
+        }
+
+        foreach ($fields as [$savedKey, $notified]) {
             $saved = $payment->getAdditionalInformation(str_replace('%', $index, $savedKey));
 
-            if (!$this->isSameValue($saved, $paymentDetail[$notifiedKey] ?? null)) {
+            if (!$this->isSameValue($saved, $notified)) {
                 return false;
             }
         }

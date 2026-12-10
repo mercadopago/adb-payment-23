@@ -63,6 +63,67 @@ class AppliedPaymentCheckerTest extends TestCase
         ];
     }
 
+    /**
+     * The handler saves more than the id, the status and the amounts: if only one of those other fields changes,
+     * the update must run.
+     *
+     * @dataProvider changedFieldProvider
+     */
+    public function testAChangeInAnySavedFieldIsNotApplied(callable $change)
+    {
+        $saved = $this->pix('pending', 'pending_waiting_transfer');
+        $saved['payments_details'][0]['payment_method_info']['date_of_expiration'] = '2026-12-11T23:59:59.000-04:00';
+        $notified = $saved;
+        $change($notified['payments_details'][0]);
+
+        $this->assertFalse(
+            (new AppliedPaymentChecker())->isApplied('pending', $this->order('new', 'pending', $saved), $notified)
+        );
+    }
+
+    public function changedFieldProvider()
+    {
+        return [
+            'the payment method'  => [function (&$payment) {
+                $payment['payment_method_id'] = 'bolbradesco';
+            }],
+            'the last four digits' => [function (&$payment) {
+                $payment['payment_method_info']['last_four_digits'] = '0366';
+            }],
+            'the installments'    => [function (&$payment) {
+                $payment['payment_method_info']['installments'] = 3;
+            }],
+            'the expiration'      => [function (&$payment) {
+                $payment['payment_method_info']['date_of_expiration'] = '2026-12-12T23:59:59.000-04:00';
+            }],
+            'the status detail'   => [function (&$payment) {
+                $payment['status_detail'] = 'pending_review_manual';
+            }],
+        ];
+    }
+
+    public function testTheSameExtraFieldsAreApplied()
+    {
+        $data = $this->pix('pending', 'pending_waiting_transfer');
+        $data['payments_details'][0]['payment_method_info']['date_of_expiration'] = '2026-12-11T23:59:59.000-04:00';
+        $data['payments_details'][0]['payment_method_info']['installments'] = '1';
+
+        $this->assertTrue(
+            (new AppliedPaymentChecker())->isApplied('pending', $this->order('new', 'pending', $data), $data)
+        );
+    }
+
+    public function testAnExpirationMissingInTheNotificationIsNotAChange()
+    {
+        $saved = $this->pix('pending', 'pending_waiting_transfer');
+        $saved['payments_details'][0]['payment_method_info']['date_of_expiration'] = '2026-12-11T23:59:59.000-04:00';
+        $notified = $this->pix('pending', 'pending_waiting_transfer');
+
+        $this->assertTrue(
+            (new AppliedPaymentChecker())->isApplied('pending', $this->order('new', 'pending', $saved), $notified)
+        );
+    }
+
     public function testAnOrderWithoutPaymentIsNotApplied()
     {
         $order = $this->createMock(Order::class);
