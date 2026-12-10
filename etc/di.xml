@@ -1769,6 +1769,12 @@
         </arguments>
     </type>
 
+    <type name="MercadoPago\AdbPayment\Model\MPApi\PaymentLookup">
+        <arguments>
+            <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+        </arguments>
+    </type>
+
     <type name="MercadoPago\AdbPayment\Cron\FetchPseOrderStatus">
         <arguments>
             <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>

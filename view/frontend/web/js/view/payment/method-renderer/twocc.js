@@ -15,7 +15,8 @@ define([
     'Magento_Checkout/js/model/payment/additional-validators',
     'MercadoPago_AdbPayment/js/view/payment/method-renderer/validate-form-security',
     'Magento_Checkout/js/action/redirect-on-success',
-    'MercadoPago_AdbPayment/js/model/finance-cost'
+    'MercadoPago_AdbPayment/js/model/finance-cost',
+    'mage/translate'
 ], function (
     _,
     $,
@@ -27,6 +28,7 @@ define([
     validateFormSecurity,
     redirectOnSuccessAction,
     financeCost,
+    $t
  ) {
     'use strict';
     return Component.extend({
@@ -41,6 +43,10 @@ define([
             installmentTextInfo: false,
             installmentTextTEA: null,
             installmentTextCFT: null,
+            installmentNotice: '',
+            installmentToKeep: null,
+            installmentsBin: '',
+            installmentsRequestId: 0,
             isLoading: true,
             inputValueProgress:'',
             fieldCcNumber: 'mercadopago_adbpayment_twocc_number',
@@ -69,6 +75,7 @@ define([
                 'installmentTextInfo',
                 'installmentTextTEA',
                 'installmentTextCFT',
+                'installmentNotice',
                 'inputValueProgress',
             ]);
             return this;
@@ -79,7 +86,7 @@ define([
          */
         initialize() {
             let self = this;
-            
+
             quote.paymentMethod.subscribe(function(method){
                 self.resetFirstCard();
             }, null, 'change');
@@ -131,14 +138,89 @@ define([
 
                 const firstCardAmount = self.FormattedCurrencyToInstallments(self.inputValueProgress());
 
-                const currentCardAmount = self.cardIndex() == 0 
-                    ? self.FormattedCurrencyToInstallments(firstCardAmount) 
-                    : self.FormattedCurrencyToInstallments(newAmount - firstCardAmount);
+                const currentCardAmount = self.cardIndex() == 0
+                    ? self.FormattedCurrencyToInstallments(firstCardAmount)
+                    : self.getSecondCardAmount(firstCardAmount);
 
-                if (currentCardAmount !== self.installmentsAmount()) {
+                // installmentsAmount may hold a number (50) while currentCardAmount is a formatted string ("50.00"):
+                // compare the formatted values, so a totals refresh does not recalculate the installments.
+                if (currentCardAmount !== self.FormattedCurrencyToInstallments(self.installmentsAmount())) {
                     self.installmentsAmount(currentCardAmount);
                 }
             });
+
+            self.mpCardInstallment.subscribe((value) => {
+                if (value) {
+                    self.installmentNotice('');
+                }
+            });
+        },
+
+        /**
+         * Get the installments of the card amount, keeping the installments chosen for the same card
+         * when they are still offered for the new amount.
+         * @returns {Promise}
+         */
+        async getInstallments() {
+            const self = this,
+                bin = self.mpCardBin(),
+                requestId = ++self.installmentsRequestId;
+
+            // The choice belongs to the BIN of the listed installments: binChange updates mpCardBin first.
+            if (self.mpCardInstallment()) {
+                self.installmentToKeep = {installments: self.mpCardInstallment(), bin: self.installmentsBin};
+            }
+
+            // Called before the first await: _super is only bound during the synchronous call.
+            const installments = this._super();
+
+            try {
+                await installments;
+            } finally {
+                if (requestId === self.installmentsRequestId) {
+                    self.keepChosenInstallment(bin);
+                }
+            }
+
+            return installments;
+        },
+
+        /**
+         * Select again the installments kept by getInstallments, or warn that they are no longer offered.
+         * @param {String} bin
+         * @returns {void}
+         */
+        keepChosenInstallment(bin) {
+            const toKeep = this.installmentToKeep;
+
+            this.installmentToKeep = null;
+            this.installmentsBin = this.installmentWasCalculated() ? bin : '';
+
+            if (!toKeep || toKeep.bin !== bin) {
+                return;
+            }
+
+            const offered = this.installmentWasCalculated() &&
+                _.some(this.mpCardListInstallments() || [], (payerCost) => payerCost.installments === toKeep.installments);
+
+            if (offered) {
+                this.mpCardInstallment(toKeep.installments);
+                return;
+            }
+
+            this.installmentNotice($t('The installments you chose are not available for this amount. Please choose the installments again.'));
+        },
+
+        /**
+         * Un Mount Card Form, forgetting the installments chosen for the previous card.
+         * @returns {void}
+         */
+        resetCardForm() {
+            this.installmentsRequestId++;
+            this.installmentToKeep = null;
+            this.installmentsBin = '';
+            this.installmentNotice('');
+            this._super();
         },
 
         initForm() {
@@ -347,12 +429,25 @@ define([
             }
 
             this.cardIndex(1);
-            this.installmentsAmount(this.amount() - this.installmentsAmount());
+            this.installmentsAmount(this.getSecondCardAmount(this.installmentsAmount()));
             this.mpSelectedCardType('');
             this.mpCardListInstallments('');
             this.installmentWasCalculated(false),
             this.resetCardForm();
             this.initForm();
+        },
+
+        /**
+         * Amount left for the second card, subtracted in the currency minor units.
+         * @param {Number|String} firstCardAmount
+         * @returns {String}
+         */
+        getSecondCardAmount(firstCardAmount) {
+            const unitsPerAmount = this.isSiteIdMCOorMLC() ? 1 : 100;
+
+            return this.FormattedCurrencyToInstallments(
+                (Math.round(this.amount() * unitsPerAmount) - Math.round(firstCardAmount * unitsPerAmount)) / unitsPerAmount
+            );
         },
 
         getProgressBarWidth() {
@@ -378,7 +473,7 @@ define([
             if (this.getMpSiteId() === 'MCO' || this.getMpSiteId() === 'MLC') {
                 return true;
             }
-            
+
             return false;
         },
 
@@ -415,7 +510,7 @@ define([
 
             return 'second-card-opened-form';
         },
-        
+
         resetFirstCard() {
             this.editFirstCard();
             this.mpPayerDocument('');

@@ -19,7 +19,7 @@ use MercadoPago\AdbPayment\Gateway\SubjectReader;
 /**
  * Gateway Requests Payment by Card Data.
  */
-class CcVaultPaymentDataRequest implements BuilderInterface
+class TwoCcVaultPaymentDataRequest implements BuilderInterface
 {
     /**
      * Binary Mode block name.

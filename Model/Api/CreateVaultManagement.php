@@ -21,6 +21,7 @@ use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Api\Data\CartInterface as QuoteCartInterface;
 use MercadoPago\AdbPayment\Api\CreateVaultManagementInterface;
 use MercadoPago\AdbPayment\Gateway\Config\Config as ConfigBase;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 
 /**
  * Model for creating the Vault on Mercado Pago.
@@ -73,6 +74,11 @@ class CreateVaultManagement implements CreateVaultManagementInterface
     protected $json;
 
     /**
+     * @var LogSanitizer
+     */
+    protected $logSanitizer;
+
+    /**
      * CreateVaultManagement constructor.
      *
      * @param Logger                  $logger
@@ -81,6 +87,7 @@ class CreateVaultManagement implements CreateVaultManagementInterface
      * @param ConfigBase              $configBase
      * @param ZendClientFactory       $httpClientFactory
      * @param Json                    $json
+     * @param LogSanitizer            $logSanitizer
      */
     public function __construct(
         Logger $logger,
@@ -88,7 +95,8 @@ class CreateVaultManagement implements CreateVaultManagementInterface
         ConfigInterface $config,
         ConfigBase $configBase,
         ZendClientFactory $httpClientFactory,
-        Json $json
+        Json $json,
+        LogSanitizer $logSanitizer
     ) {
         $this->logger = $logger;
         $this->quoteRepository = $quoteRepository;
@@ -96,6 +104,7 @@ class CreateVaultManagement implements CreateVaultManagementInterface
         $this->configBase = $configBase;
         $this->httpClientFactory = $httpClientFactory;
         $this->json = $json;
+        $this->logSanitizer = $logSanitizer;
     }
 
     /**
@@ -203,23 +212,23 @@ class CreateVaultManagement implements CreateVaultManagementInterface
                     $data
                 );
             }
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'storeId'  => $storeId,
                     'url'      => $url.'/v1/customers',
                     'request'  => $serializeResquest,
                     'response' => $responseBody,
                 ]
-            );
+            ));
         } catch (InvalidArgumentException $exc) {
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'storeId'   => $storeId,
-                    'url'       => $url.'/v1/customers/1225574550-7EBfhWjd9vyLqH/cards',
+                    'url'       => $url.'/v1/customers',
                     'request'   => $vaultData,
                     'error'     => $exc->getMessage(),
                 ]
-            );
+            ));
             // phpcs:ignore Magento2.Exceptions.DirectThrow
             throw new Exception('Invalid JSON was returned by the gateway');
         }
@@ -252,14 +261,14 @@ class CreateVaultManagement implements CreateVaultManagementInterface
             $client->setHeaders($clientHeaders);
             $client->setMethod(ZendClient::GET);
             $responseBody = $client->request()->getBody();
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'storeId'  => $storeId,
                     'url'      => $url.'/v1/customers/search',
                     'request'  => $search,
                     'response' => $responseBody,
                 ]
-            );
+            ));
             $data = $this->json->unserialize($responseBody);
 
             $response = array_merge(
@@ -280,23 +289,23 @@ class CreateVaultManagement implements CreateVaultManagementInterface
                     );
                 }
             }
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'storeId'  => $storeId,
                     'url'      => $url.'/v1/customers/search',
                     'request'  => $search,
                     'response' => $responseBody,
                 ]
-            );
+            ));
         } catch (InvalidArgumentException $exc) {
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'storeId'   => $storeId,
                     'url'       => $url.'/v1/customers/search',
                     'request'   => $search,
                     'error'     => $exc->getMessage(),
                 ]
-            );
+            ));
             // phpcs:ignore Magento2.Exceptions.DirectThrow
             throw new Exception('Invalid JSON was returned by the gateway');
         }
@@ -348,23 +357,23 @@ class CreateVaultManagement implements CreateVaultManagementInterface
                     $data
                 );
             }
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'storeId'  => $storeId,
                     'url'      => $url.'/v1/customers/'.$mpCustomerId.'/cards',
                     'request'  => $serializeResquest,
                     'response' => $responseBody,
                 ]
-            );
+            ));
         } catch (InvalidArgumentException $exc) {
-            $this->logger->debug(
+            $this->logger->debug($this->logSanitizer->sanitize(
                 [
                     'storeId'   => $storeId,
                     'url'       => $url.'/v1/customers/'.$mpCustomerId.'/cards',
                     'request'   => $vaultData,
                     'error'     => $exc->getMessage(),
                 ]
-            );
+            ));
             // phpcs:ignore Magento2.Exceptions.DirectThrow
             throw new Exception('Invalid JSON was returned by the gateway');
         }

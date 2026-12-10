@@ -214,6 +214,11 @@
                         <!-- /ko -->
                     </div>
                     <!-- /ko -->
+                    <!-- ko if: installmentNotice() -->
+                    <div class="message notice mp-installment-notice" role="alert">
+                        <span data-bind="text: installmentNotice"></span>
+                    </div>
+                    <!-- /ko -->
                 </div>
                 <!-- ko if: (isVaultEnabled())-->
                 <div class="field choice">

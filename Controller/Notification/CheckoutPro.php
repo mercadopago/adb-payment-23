@@ -15,6 +15,7 @@ use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\ResultInterface;
 use Magento\Sales\Model\Order\Payment\Transaction;
 use MercadoPago\AdbPayment\Controller\MpIndex;
+use Throwable;
 
 /**
  * Controler Notification Checkout Pro - Notification of receivers for Checkout Pro Methods.
@@ -68,19 +69,24 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
             );
         }
 
-        $mpAmountRefund = null;
+        return $this->answerNotification();
+    }
 
-        try {
-            $mercadopagoData = $this->loadNotificationData();
-        } catch(\Exception $e) {
-            return $this->createResult(
-                500,
-                [
-                    'error'   => 500,
-                    'message' => $e->getMessage(),
-                ]
-            );
-        }
+    /**
+     * Process the notification data loaded from the Mercado Pago API.
+     *
+     * Called by MpIndex::answerNotification() after the payload validation: any failure here is
+     * answered with a generic 500, never with 200 or 4xx.
+     *
+     * @param array $mercadopagoData
+     *
+     * @throws Throwable
+     *
+     * @return ResultInterface
+     */
+    protected function handleNotification(array $mercadopagoData)
+    {
+        $mpAmountRefund = null;
 
         $mpTransactionId = $mercadopagoData['preference_id'];
         $mpStatus = $mercadopagoData['status'];
@@ -111,13 +117,7 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
             /** @var TransactionRepositoryInterface $transactions */
             $transactions = $this->transaction->getList($searchCriteria)->getItems();
         } catch (Exception $exc) {
-            return $this->createResult(
-                500,
-                [
-                    'error'   => 500,
-                    'message' => $exc->getMessage(),
-                ]
-            );
+            return $this->createNotificationErrorResult($exc);
         }
 
         $origin = '';
@@ -188,10 +188,13 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
                         $resultData
                     );
                 }
-            }
 
-            if ($mpStatus === 'pending') {
-                $this->updateDetails($mercadopagoData, $order);
+                // A resend already applied does not add the child payments again.
+                if ($mpStatus === 'pending'
+                    && !$this->isNotificationMessage($process['msg'], self::NOTIFICATION_ALREADY_APPLIED)
+                ) {
+                    $this->updateDetails($mercadopagoData, $order);
+                }
             }
 
             if (sizeof($resultData) === 0) {
@@ -226,6 +229,37 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
         foreach ($childTransctions as $child) {
             $this->checkoutProAddChildInformation($orderId, $child['id']);
         }
+    }
+
+    /**
+     * Whether the order already has the status and the payments of the notification, and each payment its
+     * child authorization transaction (otherwise the notification is processed to add it).
+     *
+     * @param string          $mpStatus
+     * @param OrderRepository $order
+     * @param array           $mercadopagoData
+     *
+     * @return bool
+     */
+    protected function isNotificationAlreadyApplied($mpStatus, $order, array $mercadopagoData)
+    {
+        if (!parent::isNotificationAlreadyApplied($mpStatus, $order, $mercadopagoData)) {
+            return false;
+        }
+
+        foreach ($mercadopagoData['payments_details'] as $paymentDetail) {
+            $searchCriteria = $this->searchCriteria
+                ->addFilter('txn_id', (string) $paymentDetail['id'])
+                ->addFilter('order_id', $order->getEntityId())
+                ->addFilter('txn_type', Transaction::TYPE_AUTH)
+                ->create();
+
+            if (!$this->transaction->getList($searchCriteria)->getItems()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -276,11 +310,36 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
     ) {
         $result = [];
 
-        $isNotApplicable = $this->filterInvalidNotification($mpStatus, $order, $refundId, $mpAmountRefund, $origin);
+        $isNotApplicable = $this->filterInvalidNotification(
+            $mpStatus,
+            $order,
+            $refundId,
+            $mpAmountRefund,
+            $origin,
+            $mercadopagoData
+        );
 
         if ($isNotApplicable['isInvalid']) {
-            if (strcmp($isNotApplicable['msg'], 'Refund notification for order refunded directly in Mercado Pago.')) {
+            // Closed order (412): answer as is, before the chain below that adds the child payments,
+            // so a closed order never gets a new authorization transaction.
+            if ((int) $isNotApplicable['code'] === 412) {
+                return $isNotApplicable;
+            }
+
+            // Already applied in Magento (a refund with its credit memo, a cancelled notification for a
+            // canceled order, or a resend with the status and the payments the order has): answered as is,
+            // without the chain below, which would add (and reopen) the child payments, change the
+            // last_trans_id and update and save the order again.
+            if ($this->isNotificationMessage($isNotApplicable['msg'], self::REFUND_ALREADY_PROCESSED)
+                || $this->isNotificationMessage($isNotApplicable['msg'], self::ORDER_ALREADY_CANCELED)
+                || $this->isNotificationMessage($isNotApplicable['msg'], self::NOTIFICATION_ALREADY_APPLIED)
+            ) {
+                return $isNotApplicable;
+            }
+
+            if (!$this->isNotificationMessage($isNotApplicable['msg'], 'Refund notification for order refunded directly in Mercado Pago.')) {
                 $this->updateDetails($mercadopagoData, $order);
+                $this->markRefundPaymentUpdated($isNotApplicable['msg'], $order, $refundId);
 
                 $result = [
                     'isInvalid' => true,
@@ -294,8 +353,9 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
                 ];
 
                 return $result;
-            } else if (strcmp($isNotApplicable['msg'], 'Refund notification for order already closed.')) {
+            } else if (!$this->isNotificationMessage($isNotApplicable['msg'], 'Refund notification for order already closed.')) {
                 $this->updateDetails($mercadopagoData, $order);
+                $this->markRefundPaymentUpdated($isNotApplicable['msg'], $order, $refundId);
 
                 $result = [
                     'isInvalid' => true,
@@ -309,8 +369,9 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
                 ];
 
                 return $result;
-            } else if (strcmp($isNotApplicable['msg'], 'Notification response for online refund created in magento')) {
+            } else if (!$this->isNotificationMessage($isNotApplicable['msg'], 'Notification response for online refund created in magento')) {
                 $this->updateDetails($mercadopagoData, $order);
+                $this->markRefundPaymentUpdated($isNotApplicable['msg'], $order, $refundId);
 
                 $result = [
                     'isInvalid' => true,
@@ -333,7 +394,8 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
 
         $notificationId = $mercadopagoData['notification_id'];
 
-        $order = $this->fetchStatus->fetch($order->getEntityId(), $notificationId);
+        // A failed payment update is thrown (500 in answerNotification()), not acknowledged with 200.
+        $order = $this->fetchStatus->fetchFromNotification($order->getEntityId(), $notificationId);
 
         $result = [
             'code'  => 200,

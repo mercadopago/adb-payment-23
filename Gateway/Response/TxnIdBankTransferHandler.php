@@ -127,6 +127,10 @@ class TxnIdBankTransferHandler implements HandlerInterface
     /**
      * Set Additional Information.
      *
+     * Optional response fields are saved only when Mercado Pago returns them.
+     * The financial institution chosen in the checkout (PSE and Webpay) is
+     * kept when the response does not have it.
+     *
      * @param InfoInterface $payment
      * @param array         $response
      *
@@ -139,42 +143,39 @@ class TxnIdBankTransferHandler implements HandlerInterface
             $response[self::PAYMENT_ID]
         );
 
-        $payment->setAdditionalInformation(
-            self::MP_STATUS,
-            $response[self::STATUS]
-        );
+        $this->setIfPresent($payment, self::MP_STATUS, $response[self::STATUS] ?? null);
+        $this->setIfPresent($payment, self::MP_STATUS_DETAIL, $response[self::STATUS_DETAIL] ?? null);
+        $this->setIfPresent($payment, self::BARCODE, $response[self::BARCODE][self::CONTENT] ?? null);
+        $this->setIfPresent($payment, self::DATE_OF_EXPIRATION, $response[self::DATE_OF_EXPIRATION] ?? null);
 
-        $payment->setAdditionalInformation(
-            self::MP_STATUS_DETAIL,
-            $response[self::STATUS_DETAIL]
-        );
+        $transactionDetails = $response[self::TRANSACTION_DETAILS] ?? [];
+        $transactionDetails = is_array($transactionDetails) ? $transactionDetails : [];
 
-        if (isset($response[self::BARCODE])) {
-            if (isset($response[self::BARCODE][self::CONTENT])) {
-                $barcode = $response[self::BARCODE][self::CONTENT];
-
-                $payment->setAdditionalInformation(
-                    self::BARCODE,
-                    $barcode
-                );
-            }
-        }
-
-        $payment->setAdditionalInformation(
-            self::DATE_OF_EXPIRATION,
-            $response[self::DATE_OF_EXPIRATION]
-        );
-
-        $transactionDetails = $response[self::TRANSACTION_DETAILS];
-
-        $payment->setAdditionalInformation(
+        $this->setIfPresent(
+            $payment,
             self::FINANCIAL_INSTITUTION,
-            $transactionDetails[self::FINANCIAL_INSTITUTION]
+            $transactionDetails[self::FINANCIAL_INSTITUTION] ?? null
         );
-
-        $payment->setAdditionalInformation(
+        $this->setIfPresent(
+            $payment,
             self::EXTERNAL_RESOURCE_URL,
-            $transactionDetails[self::EXTERNAL_RESOURCE_URL]
+            $transactionDetails[self::EXTERNAL_RESOURCE_URL] ?? null
         );
+    }
+
+    /**
+     * Set an additional information only when the response has the value.
+     *
+     * @param InfoInterface $payment
+     * @param string        $key
+     * @param mixed         $value
+     *
+     * @return void
+     */
+    private function setIfPresent($payment, string $key, $value)
+    {
+        if ($value !== null) {
+            $payment->setAdditionalInformation($key, $value);
+        }
     }
 }

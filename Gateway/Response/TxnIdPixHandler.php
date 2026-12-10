@@ -117,6 +117,8 @@ class TxnIdPixHandler implements HandlerInterface
     /**
      * Set Additional Information.
      *
+     * Optional response fields are saved only when Mercado Pago returns them.
+     *
      * @param InfoInterface $payment
      * @param array         $response
      *
@@ -129,36 +131,31 @@ class TxnIdPixHandler implements HandlerInterface
             $response[self::PAYMENT_ID]
         );
 
-        $payment->setAdditionalInformation(
-            self::MP_STATUS,
-            $response[self::STATUS]
-        );
+        $this->setIfPresent($payment, self::MP_STATUS, $response[self::STATUS] ?? null);
+        $this->setIfPresent($payment, self::MP_STATUS_DETAIL, $response[self::STATUS_DETAIL] ?? null);
+        $this->setIfPresent($payment, self::DATE_OF_EXPIRATION, $response[self::DATE_OF_EXPIRATION] ?? null);
 
-        $payment->setAdditionalInformation(
-            self::MP_STATUS_DETAIL,
-            $response[self::STATUS_DETAIL]
-        );
+        $transactionData = $response[self::POINT_OF_INTERACTION][self::TRANSACTION_DATA] ?? [];
+        $transactionData = is_array($transactionData) ? $transactionData : [];
 
-        $payment->setAdditionalInformation(
-            self::DATE_OF_EXPIRATION,
-            $response[self::DATE_OF_EXPIRATION]
-        );
+        $this->setIfPresent($payment, self::QR_CODE, $transactionData[self::QR_CODE] ?? null);
+        $this->setIfPresent($payment, self::QR_CODE_ENCODE, $transactionData[self::QR_CODE_ENCODE] ?? null);
+        $this->setIfPresent($payment, self::EXTERNAL_TICKET_URL, $transactionData[self::EXTERNAL_TICKET_URL] ?? null);
+    }
 
-        $transactionData = $response[self::POINT_OF_INTERACTION][self::TRANSACTION_DATA];
-
-        $payment->setAdditionalInformation(
-            self::QR_CODE,
-            $transactionData[self::QR_CODE]
-        );
-
-        $payment->setAdditionalInformation(
-            self::QR_CODE_ENCODE,
-            $transactionData[self::QR_CODE_ENCODE]
-        );
-
-        $payment->setAdditionalInformation(
-            self::EXTERNAL_TICKET_URL,
-            $transactionData[self::EXTERNAL_TICKET_URL]
-        );
+    /**
+     * Set an additional information only when the response has the value.
+     *
+     * @param InfoInterface $payment
+     * @param string        $key
+     * @param mixed         $value
+     *
+     * @return void
+     */
+    private function setIfPresent($payment, string $key, $value)
+    {
+        if ($value !== null) {
+            $payment->setAdditionalInformation($key, $value);
+        }
     }
 }

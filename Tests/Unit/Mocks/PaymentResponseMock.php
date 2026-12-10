@@ -1,12 +1,12 @@
-<?php 
+<?php
 
 namespace MercadoPago\Test\Unit\Mock;
 
 class PaymentResponseMock
 {
 
-    public const PAYMENT_RESPONSE_MOCK = [    
-        
+    public const PAYMENT_RESPONSE_MOCK = [
+
         "id" => 20359978,
         "date_created" => "2019-07-10T14:47:58.000Z",
         "date_approved" => "2019-07-10T14:47:58.000Z",
@@ -100,6 +100,6 @@ class PaymentResponseMock
                 "version" => "VERSION_NUMBER"
             ]
         ]
-    ]; 
- 
+    ];
+
 }

@@ -17,9 +17,24 @@ use MercadoPago\AdbPayment\Model\Console\Command\Adminstrative\PaymentExpiration
 
 /**
  * Observer Class from Order Cancel.
+ *
+ * Expires the order preference on Mercado Pago and records the expiration on the payment. When the
+ * order carries DEFER_PREFERENCE_EXPIRATION (the Checkout Pro cancellation cron, which cancels inside a
+ * transaction with the order row locked), the request to Mercado Pago is not made here: the preference
+ * id is left in PREFERENCE_TO_EXPIRE and the caller expires it after the commit.
  */
 class OrderCancelAfterObserver implements ObserverInterface
 {
+    /**
+     * Order data (not saved): expire the preference after the cancellation is committed.
+     */
+    public const DEFER_PREFERENCE_EXPIRATION = 'mp_defer_preference_expiration';
+
+    /**
+     * Order data (not saved): preference to expire, set when the expiration was deferred.
+     */
+    public const PREFERENCE_TO_EXPIRE = 'mp_preference_to_expire';
+
     /**
      * @var SearchCriteriaBuilder
      */
@@ -80,7 +95,11 @@ class OrderCancelAfterObserver implements ObserverInterface
         $transactionId = $transaction->getTxnId();
 
         if ($transactionId) {
-            $this->paymentExpiration->expire($transactionId, $storeId);
+            if ($order->getData(self::DEFER_PREFERENCE_EXPIRATION)) {
+                $order->setData(self::PREFERENCE_TO_EXPIRE, $transactionId);
+            } else {
+                $this->paymentExpiration->expire($transactionId, $storeId);
+            }
 
             $payment->setTransactionId($transactionId.'-expire');
             $payment->setPreparedMessage(__('Order Canceled.'));

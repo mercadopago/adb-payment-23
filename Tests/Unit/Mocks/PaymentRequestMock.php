@@ -11,7 +11,7 @@ class PaymentRequestMock {
   public const KEY_MOCK = 'APP_USR-00000000000-000000-000000-0000000000';
   public const TOKEN_MOCK = 'APP_USR-0000000000000000-000000-00000000000000000000000000000000-0000000000';
 
-  public const PAYMENT_REQUEST_MOCK = [    
+  public const PAYMENT_REQUEST_MOCK = [
     "additional_info" => [
         "items" => [
             [
@@ -55,6 +55,6 @@ class PaymentRequestMock {
     ],
     "payment_method_id" => "visa",
     "transaction_amount" => 58.8
-]; 
- 
+];
+
 }

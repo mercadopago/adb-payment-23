@@ -186,6 +186,10 @@ class TxnIdPaymentMethodsOffHandler implements HandlerInterface
     /**
      * Set Additional Information.
      *
+     * The response fields depend on the payment method: Boleto has no
+     * transaction_details.financial_institution, for example. Optional fields
+     * are saved only when Mercado Pago returns them.
+     *
      * @param InfoInterface $payment
      * @param array         $response
      *
@@ -198,47 +202,27 @@ class TxnIdPaymentMethodsOffHandler implements HandlerInterface
             $response[self::PAYMENT_ID]
         );
 
-        $payment->setAdditionalInformation(
-            self::MP_STATUS,
-            $response[self::STATUS]
-        );
+        $this->setIfPresent($payment, self::MP_STATUS, $response[self::STATUS] ?? null);
+        $this->setIfPresent($payment, self::MP_STATUS_DETAIL, $response[self::STATUS_DETAIL] ?? null);
+        $this->setIfPresent($payment, self::BARCODE, $this->getBarcode($response));
+        $this->setIfPresent($payment, self::DATE_OF_EXPIRATION, $response[self::DATE_OF_EXPIRATION] ?? null);
 
-        $payment->setAdditionalInformation(
-            self::MP_STATUS_DETAIL,
-            $response[self::STATUS_DETAIL]
-        );
+        $transactionDetails = $this->getTransactionDetails($response);
 
-        if (isset($response[self::BARCODE])) {
-            if (isset($response[self::BARCODE][self::CONTENT])) {
-                $barcode = $response[self::BARCODE][self::CONTENT];
-
-                $payment->setAdditionalInformation(
-                    self::BARCODE,
-                    $barcode
-                );
-            }
-        }
-
-        $payment->setAdditionalInformation(
-            self::DATE_OF_EXPIRATION,
-            $response[self::DATE_OF_EXPIRATION]
-        );
-
-        $transactionDetails = $response[self::TRANSACTION_DETAILS];
-
-        $payment->setAdditionalInformation(
+        $this->setIfPresent(
+            $payment,
             self::FINANCIAL_INSTITUTION,
-            $transactionDetails[self::FINANCIAL_INSTITUTION]
+            $transactionDetails[self::FINANCIAL_INSTITUTION] ?? null
         );
-
-        $payment->setAdditionalInformation(
+        $this->setIfPresent(
+            $payment,
             self::EXTERNAL_RESOURCE_URL,
-            $transactionDetails[self::EXTERNAL_RESOURCE_URL]
+            $transactionDetails[self::EXTERNAL_RESOURCE_URL] ?? null
         );
-
-        $payment->setAdditionalInformation(
+        $this->setIfPresent(
+            $payment,
             self::VERIFICATION_CODE,
-            $transactionDetails[self::VERIFICATION_CODE]
+            $transactionDetails[self::VERIFICATION_CODE] ?? null
         );
 
         $payment->setAdditionalInformation(
@@ -246,20 +230,32 @@ class TxnIdPaymentMethodsOffHandler implements HandlerInterface
             'Generate the ticket and pay it wherever you want.'
         );
 
-        if ($response[self::METADATA][self::SITE_ID] === self::MLB) {
+        if (($response[self::METADATA][self::SITE_ID] ?? null) === self::MLB) {
             $this->setAddtionalInformationMLB($payment, $response);
         }
     }
 
-    public function setAddtionalInformationMLB($payment, $response) {
-        if ($response[self::PAYMENT_METHOD_ID] === self::BOLETO) {
-            $barcode = $response[self::BARCODE][self::CONTENT];
-            $lineCode = $this->configMethodsOff->getLineCode($barcode);
+    /**
+     * Set Additional Information of the MLB methods (Boleto and PEC).
+     *
+     * @param InfoInterface $payment
+     * @param array         $response
+     *
+     * @return void
+     */
+    public function setAddtionalInformationMLB($payment, $response)
+    {
+        $paymentMethodId = $response[self::PAYMENT_METHOD_ID] ?? null;
 
-            $payment->setAdditionalInformation(
-                self::LINE_CODE,
-                $lineCode
-            );
+        if ($paymentMethodId === self::BOLETO) {
+            $barcode = $this->getBarcode($response);
+
+            if ($barcode !== null) {
+                $payment->setAdditionalInformation(
+                    self::LINE_CODE,
+                    $this->configMethodsOff->getLineCode($barcode)
+                );
+            }
 
             $payment->setAdditionalInformation(
                 self::MESSAGE_LINE_CODE,
@@ -270,12 +266,13 @@ class TxnIdPaymentMethodsOffHandler implements HandlerInterface
                 self::MESSAGE_WILL_APPROVED,
                 'Will be approved within 2 business days.'
             );
-        } else if ($response[self::PAYMENT_METHOD_ID] === self::PEC) {
-            $transactionDetails = $response[self::TRANSACTION_DETAILS];
+        } elseif ($paymentMethodId === self::PEC) {
+            $transactionDetails = $this->getTransactionDetails($response);
 
-            $payment->setAdditionalInformation(
+            $this->setIfPresent(
+                $payment,
                 self::LINE_CODE,
-                $transactionDetails[self::FINANCIAL_INSTITUTION]
+                $transactionDetails[self::FINANCIAL_INSTITUTION] ?? null
             );
 
             $payment->setAdditionalInformation(
@@ -287,6 +284,48 @@ class TxnIdPaymentMethodsOffHandler implements HandlerInterface
                 self::MESSAGE_DOCUMENT,
                 'Enter the ID Document you used in the purchase'
             );
+        }
+    }
+
+    /**
+     * Get the barcode content, when the response has one.
+     *
+     * @param array $response
+     *
+     * @return string|null
+     */
+    private function getBarcode(array $response)
+    {
+        return $response[self::BARCODE][self::CONTENT] ?? null;
+    }
+
+    /**
+     * Get the transaction details, or an empty array when the response has none.
+     *
+     * @param array $response
+     *
+     * @return array
+     */
+    private function getTransactionDetails(array $response): array
+    {
+        $transactionDetails = $response[self::TRANSACTION_DETAILS] ?? [];
+
+        return is_array($transactionDetails) ? $transactionDetails : [];
+    }
+
+    /**
+     * Set an additional information only when the response has the value.
+     *
+     * @param InfoInterface $payment
+     * @param string        $key
+     * @param mixed         $value
+     *
+     * @return void
+     */
+    private function setIfPresent($payment, string $key, $value)
+    {
+        if ($value !== null) {
+            $payment->setAdditionalInformation($key, $value);
         }
     }
 }

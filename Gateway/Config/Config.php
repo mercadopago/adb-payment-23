@@ -10,6 +10,7 @@ namespace MercadoPago\AdbPayment\Gateway\Config;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ProductMetadataInterface;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\HTTP\ZendClient;
 use Magento\Framework\HTTP\ZendClientFactory;
 use Magento\Framework\Module\ResourceInterface;
@@ -57,6 +58,11 @@ class Config extends PaymentConfig
      * Client.
      */
     public const CLIENT = 'AdbPayment';
+
+    /**
+     * Payment additional information - environment (test or production) of the credential used to create it.
+     */
+    public const PAYMENT_IS_TEST = 'mp_is_test';
 
     /**
      * @var ProductMetadataInterface
@@ -249,6 +255,68 @@ class Config extends PaymentConfig
     }
 
     /**
+     * Resolve a configured credential matching the payment's creation environment.
+     *
+     * Without a saved environment (null), the current credential is used.
+     *
+     * @param int|null  $storeId
+     * @param bool|null $isTest
+     *
+     * @throws LocalizedException when no configured credential matches the environment
+     *
+     * @return string|null
+     */
+    public function getPaymentQueryClientSecret($storeId = null, ?bool $isTest = null): ?string
+    {
+        $currentToken = $this->getMerchantGatewayClientSecret($storeId);
+
+        if ($isTest === null) {
+            return $currentToken;
+        }
+
+        $prefix = $isTest ? 'TEST-' : 'APP_USR-';
+        $tokens = [
+            $currentToken,
+            $this->getAddtionalValue('client_secret_production', $storeId),
+            $this->getAddtionalValue('client_secret_sandbox', $storeId),
+        ];
+
+        foreach ($tokens as $token) {
+            if (strpos((string) $token, $prefix) === 0) {
+                return $token;
+            }
+        }
+
+        throw new LocalizedException(__(
+            'No Mercado Pago credential matches the payment environment. Check the store credentials.'
+        ));
+    }
+
+    /**
+     * Client headers authenticated with the credential of the payment's creation environment.
+     *
+     * @param int|null  $storeId
+     * @param bool|null $isTest
+     *
+     * @throws LocalizedException when there is no credential for the environment
+     *
+     * @return array
+     */
+    public function getPaymentQueryClientHeaders($storeId = null, ?bool $isTest = null): array
+    {
+        $oauth = $this->getPaymentQueryClientSecret($storeId, $isTest);
+
+        if (empty($oauth)) {
+            throw new LocalizedException(__('No Mercado Pago credential is configured for the store.'));
+        }
+
+        $headers = $this->getClientHeaders($storeId);
+        $headers['Authorization'] = 'Bearer '.$oauth;
+
+        return $headers;
+    }
+
+    /**
      * Get Client Configs.
      *
      * @return array
@@ -259,6 +327,24 @@ class Config extends PaymentConfig
             'maxredirects' => 0,
             'timeout'      => 45,
             'useragent'    => 'Magento 2',
+        ];
+    }
+
+    /**
+     * Client configs of the read-only payment queries made before an expired order is canceled.
+     *
+     * Shorter than getClientConfigs(), which the checkout keeps: a slow lookup must not hold the cron.
+     * timeout limits the whole request and connect_timeout the connection, both in seconds.
+     *
+     * @return array
+     */
+    public function getPaymentQueryClientConfigs(): array
+    {
+        return [
+            'maxredirects'    => 0,
+            'timeout'         => 10,
+            'connect_timeout' => 5,
+            'useragent'       => 'Magento 2',
         ];
     }
 
@@ -324,6 +410,18 @@ class Config extends PaymentConfig
         }
 
         return false;
+    }
+
+    /**
+     * Whether the current credential is a test credential.
+     *
+     * @param int|null $storeId
+     *
+     * @return bool
+     */
+    public function isTestToken($storeId = null): bool
+    {
+        return strpos((string) $this->getMerchantGatewayClientSecret($storeId), 'TEST-') === 0;
     }
 
     /**
@@ -465,18 +563,19 @@ class Config extends PaymentConfig
     /**
      * Gets the AddtionalValues.
      *
-     * @param string   $field
-     * @param int|null $storeId
+     * @param string          $field
+     * @param int|string|null $storeId Store id, or the scope id of $scope.
+     * @param string          $scope   Scope to read (store by default; also websites or default).
      *
      * @return string|null
      */
-    public function getAddtionalValue($field, $storeId = null): ?string
+    public function getAddtionalValue($field, $storeId = null, $scope = ScopeInterface::SCOPE_STORE): ?string
     {
         $pathPattern = 'payment/%s/%s';
 
         return $this->scopeConfig->getValue(
             sprintf($pathPattern, self::METHOD, $field),
-            ScopeInterface::SCOPE_STORE,
+            $scope,
             $storeId
         );
     }

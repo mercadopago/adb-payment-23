@@ -17,6 +17,7 @@ use Magento\Payment\Gateway\Http\ClientInterface;
 use Magento\Payment\Gateway\Http\TransferInterface;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 use MercadoPago\AdbPayment\Gateway\Request\CaptureAmountRequest;
 use MercadoPago\AdbPayment\Gateway\Request\CcPaymentDataRequest;
 
@@ -71,21 +72,29 @@ class CreateOrderPaymentCustomClient implements ClientInterface
     protected $json;
 
     /**
+     * @var LogSanitizer
+     */
+    protected $logSanitizer;
+
+    /**
      * @param Logger            $logger
      * @param ZendClientFactory $httpClientFactory
      * @param Config            $config
      * @param Json              $json
+     * @param LogSanitizer      $logSanitizer
      */
     public function __construct(
         Logger $logger,
         ZendClientFactory $httpClientFactory,
         Config $config,
-        Json $json
+        Json $json,
+        LogSanitizer $logSanitizer
     ) {
         $this->config = $config;
         $this->httpClientFactory = $httpClientFactory;
         $this->logger = $logger;
         $this->json = $json;
+        $this->logSanitizer = $logSanitizer;
     }
 
     /**
@@ -139,18 +148,18 @@ class CreateOrderPaymentCustomClient implements ClientInterface
             // phpcs:ignore Magento2.Exceptions.DirectThrow
             throw new Exception('Invalid JSON was returned by the gateway');
         } finally {
+            // Sanitized before the log: no Authorization, card token or buyer data in payment.log.
             $this->logger->debug(
-                [
-                    'url'      => $url.'/v2/asgard/payments',
-                    'header'   => $this->json->serialize($clientHeaders),
-                    'request'  => $serializeResquest,
-                    'response' => $responseBody,
-                ]
+                $this->logSanitizer->sanitize(
+                    [
+                        'url'      => $url.'/v2/asgard/payments',
+                        'header'   => $this->json->serialize($this->logSanitizer->sanitizeHeaders($clientHeaders)),
+                        'request'  => $serializeResquest,
+                        'response' => $responseBody,
+                    ]
+                )
             );
         }
-
-        unset($clientHeaders['Authorization']);
-
 
         return $response;
     }

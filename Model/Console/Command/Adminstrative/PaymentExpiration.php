@@ -9,21 +9,18 @@
 namespace MercadoPago\AdbPayment\Model\Console\Command\Adminstrative;
 
 use Exception;
-use Magento\Config\Model\ResourceModel\Config;
 use Magento\Framework\App\State;
-use Magento\Framework\HTTP\ZendClient;
-use Magento\Framework\HTTP\ZendClientFactory;
-use Magento\Framework\Serialize\Serializer\Json;
-use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Payment\Model\Method\Logger;
-use Magento\Store\Model\StoreManagerInterface;
 use MercadoPago\AdbPayment\Gateway\Config\Config as MercadoPagoConfig;
 use MercadoPago\AdbPayment\Model\Console\Command\AbstractModel;
+use MercadoPago\AdbPayment\Model\MPApi\PreferenceExpiration;
 
 /**
  * Model Command Line for payment expiration in Mercado Pago.
  *
- * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
+ * Used by the order_cancel_after observer (outside the cancellation cron) and by the CLI command. The request
+ * is PreferenceExpiration's, with the current credential of the store and the checkout limits
+ * (Config::getClientConfigs()).
  */
 class PaymentExpiration extends AbstractModel
 {
@@ -38,54 +35,28 @@ class PaymentExpiration extends AbstractModel
     protected $mercadopagoConfig;
 
     /**
-     * @var Config
+     * @var PreferenceExpiration
      */
-    protected $config;
+    protected $preferenceExpiration;
 
     /**
-     * @var StoreManagerInterface
-     */
-    protected $storeManager;
-
-    /**
-     * @var Json
-     */
-    protected $json;
-
-    /**
-     * @var ZendClientFactory
-     */
-    protected $httpClientFactory;
-
-    /**
-     * @var DateTime
-     */
-    protected $date;
-
-    /**
-     * @param Logger            $logger
-     * @param State             $state
-     * @param MercadoPagoConfig $mercadopagoConfig
-     * @param Json              $json
-     * @param ZendClientFactory $httpClientFactory
-     * @param DateTime          $date
+     * @param Logger               $logger
+     * @param State                $state
+     * @param MercadoPagoConfig    $mercadopagoConfig
+     * @param PreferenceExpiration $preferenceExpiration
      */
     public function __construct(
         Logger $logger,
         State $state,
         MercadoPagoConfig $mercadopagoConfig,
-        Json $json,
-        ZendClientFactory $httpClientFactory,
-        DateTime $date
+        PreferenceExpiration $preferenceExpiration
     ) {
         parent::__construct(
             $logger
         );
         $this->state = $state;
         $this->mercadopagoConfig = $mercadopagoConfig;
-        $this->json = $json;
-        $this->httpClientFactory = $httpClientFactory;
-        $this->date = $date;
+        $this->preferenceExpiration = $preferenceExpiration;
     }
 
     /**
@@ -122,32 +93,11 @@ class PaymentExpiration extends AbstractModel
      */
     public function setExpiration($paymentId, $storeId): bool
     {
-        $uri = $this->mercadopagoConfig->getApiUrl();
-        $clientConfigs = $this->mercadopagoConfig->getClientConfigs();
-        $clientHeaders = $this->mercadopagoConfig->getClientHeaders($storeId);
-        $uri = $uri.'/checkout/preferences/'.$paymentId;
-
-        $sendData = [
-            'expires'               => true,
-            'expiration_date_to'    => $this->date->gmtDate('Y-m-d'),
-        ];
-
-        $client = $this->httpClientFactory->create();
-        $client->setUri($uri);
-        $client->setConfig($clientConfigs);
-        $client->setHeaders($clientHeaders);
-        $client->setRawData($this->json->serialize($sendData), 'application/json');
-        $client->setMethod(ZendClient::PUT);
-
         try {
-            $result = $client->request()->getBody();
-            $response = $this->json->unserialize($result);
-
-            $this->logger->debug(
-                [
-                    'url'    => $uri,
-                    'result' => $this->json->serialize($response),
-                ]
+            $this->preferenceExpiration->expire(
+                (string) $paymentId,
+                $this->mercadopagoConfig->getClientHeaders($storeId),
+                $this->mercadopagoConfig->getClientConfigs()
             );
 
             return true;

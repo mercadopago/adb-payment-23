@@ -16,6 +16,7 @@ use Magento\Framework\Option\ArrayInterface;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config as MercadoPagoConfig;
+use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 
 /**
  * Payment method options available to the merchant on Mercado Pago.
@@ -48,24 +49,32 @@ class MerchantPaymentMethods implements ArrayInterface
     protected $request;
 
     /**
+     * @var LogSanitizer
+     */
+    protected $logSanitizer;
+
+    /**
      * @param Logger            $logger
      * @param MercadoPagoConfig $mercadopagoConfig
      * @param Json              $json
      * @param ZendClientFactory $httpClientFactory
      * @param RequestInterface  $request
+     * @param LogSanitizer      $logSanitizer
      */
     public function __construct(
         Logger $logger,
         MercadoPagoConfig $mercadopagoConfig,
         Json $json,
         ZendClientFactory $httpClientFactory,
-        RequestInterface $request
+        RequestInterface $request,
+        LogSanitizer $logSanitizer
     ) {
         $this->logger = $logger;
         $this->mercadopagoConfig = $mercadopagoConfig;
         $this->json = $json;
         $this->httpClientFactory = $httpClientFactory;
         $this->request = $request;
+        $this->logSanitizer = $logSanitizer;
     }
 
     /**
@@ -121,7 +130,7 @@ class MerchantPaymentMethods implements ArrayInterface
         try {
             $result = $client->request()->getBody();
             $data = $this->json->unserialize($result);
-            $this->logger->debug($data);
+            $this->logger->debug($this->logSanitizer->sanitize($data));
 
             if (!isset($data['error'])) {
                 $response = array_merge(
@@ -130,7 +139,7 @@ class MerchantPaymentMethods implements ArrayInterface
                 );
             }
         } catch (Exception $e) {
-            $this->logger->debug(['error' => $e->getMessage()]);
+            $this->logger->debug($this->logSanitizer->sanitize(['error' => $e->getMessage()]));
         }
 
         return $response;

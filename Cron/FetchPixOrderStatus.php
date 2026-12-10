@@ -8,75 +8,47 @@
 
 namespace MercadoPago\AdbPayment\Cron;
 
-use Magento\Payment\Model\Method\Logger;
-use Magento\Sales\Model\Order;
-use Magento\Sales\Model\ResourceModel\Order\CollectionFactory;
 use MercadoPago\AdbPayment\Gateway\Config\ConfigPix;
-use MercadoPago\AdbPayment\Model\Console\Command\Notification\FetchStatus;
 
 /**
  * CronTab for fetch Pix Order Status.
+ *
+ * Batches, cursor and logs in AbstractFetchOrderStatus.
  */
-class FetchPixOrderStatus
+class FetchPixOrderStatus extends AbstractFetchOrderStatus
 {
     /**
-     * @var Logger
+     * Flag (table flag) with the cursor of the reconciliation.
      */
-    protected $logger;
+    public const CURSOR_FLAG_CODE = 'mercadopago_fetch_pix_order_status_cursor';
 
     /**
-     * @var FetchStatus
-     */
-    protected $fetchStatus;
-
-    /**
-     * @var CollectionFactory
-     */
-    protected $collectionFactory;
-
-    /**
-     * Constructor.
+     * Payment method of the orders reconciled.
      *
-     * @param Logger            $logger
-     * @param FetchStatus       $fetchStatus
-     * @param CollectionFactory $collectionFactory
+     * @return string
      */
-    public function __construct(
-        Logger $logger,
-        FetchStatus $fetchStatus,
-        CollectionFactory $collectionFactory
-    ) {
-        $this->logger = $logger;
-        $this->fetchStatus = $fetchStatus;
-        $this->collectionFactory = $collectionFactory;
+    protected function getPaymentMethod(): string
+    {
+        return ConfigPix::METHOD;
     }
 
     /**
-     * Execute the cron.
+     * Name of the payment method in the logs.
      *
-     * @return void
+     * @return string
      */
-    public function execute()
+    protected function getLabel(): string
     {
-        $orders = $this->collectionFactory->create()
-                    ->addFieldToFilter('state', Order::STATE_NEW);
+        return 'Pix';
+    }
 
-        $orders->getSelect()
-                ->join(
-                    ['sop' => 'sales_order_payment'],
-                    'main_table.entity_id = sop.parent_id',
-                    ['method']
-                )
-                ->where('sop.method = ?', ConfigPix::METHOD);
-
-        foreach ($orders as $order) {
-            $orderId = $order->getEntityId();
-
-            $this->logger->debug([
-                'fetch'   => 'Fetch Status Pix for Order Id '.$orderId,
-            ]);
-
-            $this->fetchStatus->fetch($orderId);
-        }
+    /**
+     * Code of the flag that keeps the cursor.
+     *
+     * @return string
+     */
+    protected function getCursorFlagCode(): string
+    {
+        return self::CURSOR_FLAG_CODE;
     }
 }

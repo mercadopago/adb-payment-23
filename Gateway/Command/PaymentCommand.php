@@ -11,6 +11,7 @@ namespace MercadoPago\AdbPayment\Gateway\Command;
 use Magento\Payment\Gateway\Command\CommandException;
 use Magento\Payment\Gateway\Command\CommandPoolInterface;
 use Magento\Payment\Gateway\CommandInterface;
+use Magento\Payment\Gateway\Data\PaymentDataObjectInterface;
 use Magento\Payment\Gateway\ErrorMapper\ErrorMessageMapperInterface;
 use Magento\Payment\Gateway\Http\ClientInterface;
 use Magento\Payment\Gateway\Http\TransferFactoryInterface;
@@ -19,12 +20,23 @@ use Magento\Payment\Gateway\Response\HandlerInterface;
 use Magento\Payment\Gateway\Validator\ResultInterface;
 use Magento\Payment\Gateway\Validator\ValidatorInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * Class PaymentCommand - Executes the payment creation command with the order creation call.
  */
 class PaymentCommand implements CommandInterface
 {
+    /**
+     * Log reason of a payment created at Mercado Pago whose order was not placed.
+     */
+    public const ORPHAN_PAYMENT_REASON = 'payment_created_without_order';
+
+    /**
+     * Log reason of a response of an existing order whose handling failed.
+     */
+    public const HANDLER_FAILED_REASON = 'response_handler_failed';
+
     /**
      * @var CommandPoolInterface
      */
@@ -119,11 +131,72 @@ class PaymentCommand implements CommandInterface
         }
 
         if ($this->handler) {
-            $this->handler->handle(
-                $commandSubject,
-                $response
-            );
+            try {
+                $this->handler->handle(
+                    $commandSubject,
+                    $response
+                );
+            } catch (Throwable $exc) {
+                $this->logHandlerFailure($commandSubject, $response, $exc);
+
+                throw $exc;
+            }
         }
+    }
+
+    /**
+     * Log a response of Mercado Pago that could not be handled.
+     *
+     * When the order is not saved yet (checkout), the payment already exists at Mercado Pago
+     * and the failure rolls the order back: the payment is left without an order, so the log
+     * keeps its id. Only a controlled reason, the ids, the exception class and the place of
+     * the failure are logged, never the exception message nor the response body.
+     *
+     * @param array     $commandSubject
+     * @param array     $response
+     * @param Throwable $exc
+     *
+     * @return void
+     */
+    protected function logHandlerFailure(array $commandSubject, array $response, Throwable $exc)
+    {
+        $orderId = $this->getOrderId($commandSubject);
+
+        $this->logger->critical(
+            $orderId === null
+                ? 'MercadoPago: payment created at Mercado Pago without an order'
+                : 'MercadoPago: the response of Mercado Pago could not be handled',
+            [
+                'reason'            => $orderId === null ? self::ORPHAN_PAYMENT_REASON : self::HANDLER_FAILED_REASON,
+                'order_id'          => $orderId,
+                'mp_payment_id'     => $response['id'] ?? null,
+                'mp_status'         => $response['status'] ?? null,
+                'payment_method_id' => $response['payment_method_id'] ?? null,
+                'exception'         => get_class($exc),
+                'file'              => basename($exc->getFile()),
+                'line'              => $exc->getLine(),
+            ]
+        );
+    }
+
+    /**
+     * Get the id of the order, or null when the order is not saved yet.
+     *
+     * @param array $commandSubject
+     *
+     * @return int|string|null
+     */
+    protected function getOrderId(array $commandSubject)
+    {
+        $paymentDO = $commandSubject['payment'] ?? null;
+
+        if (!$paymentDO instanceof PaymentDataObjectInterface) {
+            return null;
+        }
+
+        $orderId = $paymentDO->getOrder()->getId();
+
+        return empty($orderId) ? null : $orderId;
     }
 
     /**
