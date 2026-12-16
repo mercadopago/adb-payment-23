@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.5] - 2026-12-16
+### Changed
+- The store category selector uses a static list of the 23 categories instead of the deprecated `/item_categories` endpoint. Saved category IDs are preserved.
+
+### Fixed
+- Checkout Pro: the expiration of the payment preference uses `PUT /checkout/preferences/{id}/expire`. The previous `PUT` on the preference answered HTTP 401 `not_allow_list` for preferences created through the module, so the cancellation cron logged a failure for every cancelled order and the preference stayed payable until its deadline.
+
 ## [1.3.4] - 2026-12-10
 ### Security
 - The payment debug log (`var/log/payment.log`) no longer records the access token, card tokens or the buyer's personal data (email, document, name, phone, address, IP). If you ran with the payment debug on, delete the old `payment.log` files.

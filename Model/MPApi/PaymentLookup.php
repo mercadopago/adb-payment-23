@@ -214,7 +214,14 @@ class PaymentLookup
                 throw new Exception('Invalid HTTP status returned by Mercado Pago: '.$status);
             }
 
-            $data = $this->json->unserialize((string) $client->getBody());
+            $responseBody = trim((string) $client->getBody());
+
+            if ($method === self::METHOD_PUT && ($responseBody === '' || $responseBody === 'null')) {
+                // A PUT that only acts (such as the preference /expire) answers 200 with a null or empty body.
+                $data = [];
+            } else {
+                $data = $this->json->unserialize($responseBody);
+            }
 
             if (!is_array($data)) {
                 // phpcs:ignore Magento2.Exceptions.DirectThrow

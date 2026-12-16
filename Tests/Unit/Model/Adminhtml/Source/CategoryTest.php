@@ -2,35 +2,24 @@
 
 namespace MercadoPago\AdbPayment\Tests\Unit\Model\Adminhtml\Source;
 
-use Magento\Framework\Serialize\Serializer\Json;
-use MercadoPago\AdbPayment\Gateway\Http\LogSanitizer;
 use MercadoPago\AdbPayment\Model\Adminhtml\Source\Category;
-use MercadoPago\AdbPayment\Tests\Unit\Mocks\Gateway\Http\LoggedHttpClientTrait;
 use PHPUnit\Framework\TestCase;
 
-/**
- * PSW-5146: the categories lookup no longer dumps the HTTP client (with its Authorization header) to the log.
- */
 class CategoryTest extends TestCase
 {
-    use LoggedHttpClientTrait;
-
-    public function testLogsTheCategoriesWithoutTheHttpClient()
+    public function testOptionsContainTheStaticCategoriesInOrder()
     {
-        $category = new Category(
-            $this->capturingLogger(),
-            $this->gatewayConfig(),
-            new Json(),
-            $this->httpClientFactoryAnswering('[{"id":"others","description":"Others"}]'),
-            new LogSanitizer()
-        );
+        $options = (new Category())->toOptionArray();
 
-        $options = $category->toOptionArray();
-
-        $this->assertSame('others', $options[1]['value']);
-        $this->assertCount(1, $this->logged);
-        $this->assertLogHasNoSecretNorPersonalData();
-        $this->assertSame('https://api.mercadopago.com/item_categories', $this->logged[0]['url']);
-        $this->assertSame([['id' => 'others', 'description' => 'Others']], $this->logged[0]['response']);
+        $this->assertSame([
+            '', 'art', 'baby', 'coupons', 'donations', 'computing', 'cameras',
+            'video_games', 'television', 'car_electronics', 'electronics',
+            'automotive', 'entertainment', 'fashion', 'games', 'home',
+            'musical', 'phones', 'services', 'learnings', 'tickets',
+            'travels', 'virtual_goods', 'others',
+        ], array_column($options, 'value'));
+        $this->assertSame('Please select a category', (string) $options[0]['label']);
+        $this->assertSame('Collectibles & Art', (string) $options[1]['label']);
+        $this->assertSame('Other categories', (string) $options[23]['label']);
     }
 }

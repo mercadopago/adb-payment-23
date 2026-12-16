@@ -9,8 +9,6 @@
 namespace MercadoPago\AdbPayment\Model\MPApi;
 
 use Exception;
-use Magento\Framework\Serialize\Serializer\Json;
-use Magento\Framework\Stdlib\DateTime\DateTime;
 
 /**
  * Expires a Checkout Pro preference on Mercado Pago, so that it can no longer be paid.
@@ -19,6 +17,11 @@ use Magento\Framework\Stdlib\DateTime\DateTime;
  * of the order's environment and the limits of the payment queries; PaymentExpiration (the order_cancel_after
  * observer outside the cron and the CLI command) calls it with the current credential and the checkout limits.
  * Same class name as the newer-Magento module.
+ *
+ * It uses PUT /checkout/preferences/{id}/expire, which expired the preferences created through Asgard (the ones
+ * of the module) and the common ones in the tests with a seller credential. The PUT of expires and
+ * expiration_date_to on /checkout/preferences/{id} answers HTTP 401 not_allow_list for the preferences created
+ * through Asgard (PSW-5148), so it is not used.
  */
 class PreferenceExpiration
 {
@@ -28,34 +31,25 @@ class PreferenceExpiration
     public const PREFERENCES_PATH = '/checkout/preferences/';
 
     /**
+     * Action that expires the preference, after its id.
+     */
+    public const EXPIRE_ACTION = '/expire';
+
+    /**
      * @var PaymentLookup
      */
     protected $paymentLookup;
 
     /**
-     * @var Json
-     */
-    protected $json;
-
-    /**
-     * @var DateTime
-     */
-    protected $date;
-
-    /**
      * @param PaymentLookup $paymentLookup
-     * @param Json          $json
-     * @param DateTime      $date
      */
-    public function __construct(PaymentLookup $paymentLookup, Json $json, DateTime $date)
+    public function __construct(PaymentLookup $paymentLookup)
     {
         $this->paymentLookup = $paymentLookup;
-        $this->json = $json;
-        $this->date = $date;
     }
 
     /**
-     * Expire the preference (expires true, expiration_date_to today in GMT).
+     * Expire the preference now (PUT without body on its /expire action).
      *
      * @param string     $preferenceId
      * @param array      $headers       client headers with the credential chosen by the caller
@@ -68,11 +62,8 @@ class PreferenceExpiration
     public function expire(string $preferenceId, array $headers, ?array $clientConfigs = null): void
     {
         $this->paymentLookup->put(
-            self::PREFERENCES_PATH.rawurlencode($preferenceId),
-            $this->json->serialize([
-                'expires'            => true,
-                'expiration_date_to' => $this->date->gmtDate('Y-m-d'),
-            ]),
+            self::PREFERENCES_PATH.rawurlencode($preferenceId).self::EXPIRE_ACTION,
+            '',
             $headers,
             $clientConfigs
         );

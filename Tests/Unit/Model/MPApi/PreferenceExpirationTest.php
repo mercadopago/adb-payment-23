@@ -3,8 +3,6 @@
 namespace MercadoPago\AdbPayment\Tests\Unit\Model\MPApi;
 
 use Exception;
-use Magento\Framework\Serialize\Serializer\Json;
-use Magento\Framework\Stdlib\DateTime\DateTime;
 use MercadoPago\AdbPayment\Model\MPApi\PaymentLookup;
 use MercadoPago\AdbPayment\Model\MPApi\PreferenceExpiration;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -27,17 +25,14 @@ class PreferenceExpirationTest extends TestCase
     protected function setUp(): void
     {
         $this->paymentLookupMock = $this->createMock(PaymentLookup::class);
-        $date = $this->createMock(DateTime::class);
-        $date->method('gmtDate')->with('Y-m-d')->willReturn('2026-12-09');
-
-        $this->preferenceExpiration = new PreferenceExpiration($this->paymentLookupMock, new Json(), $date);
+        $this->preferenceExpiration = new PreferenceExpiration($this->paymentLookupMock);
     }
 
-    public function testExpireSendsThePutWithTheQueryLimitsByDefault(): void
+    public function testExpireSendsThePutWithoutBodyOnTheExpireActionWithTheQueryLimitsByDefault(): void
     {
         $this->paymentLookupMock->expects($this->once())->method('put')->with(
-            '/checkout/preferences/123-pref%2F1',
-            '{"expires":true,"expiration_date_to":"2026-12-09"}',
+            '/checkout/preferences/123-pref%2F1/expire',
+            '',
             self::HEADERS,
             null
         )->willReturn(['id' => '123-pref/1']);
@@ -49,7 +44,7 @@ class PreferenceExpirationTest extends TestCase
     {
         $limits = ['timeout' => 45, 'maxredirects' => 0, 'useragent' => 'Magento 2'];
         $this->paymentLookupMock->expects($this->once())->method('put')
-            ->with('/checkout/preferences/pref', $this->anything(), self::HEADERS, $limits)
+            ->with('/checkout/preferences/pref/expire', '', self::HEADERS, $limits)
             ->willReturn([]);
 
         $this->preferenceExpiration->expire('pref', self::HEADERS, $limits);
