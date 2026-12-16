@@ -103,6 +103,22 @@ class FetchPaymentHandlerTest extends TestCase
     }
 
     /**
+     * PSW-5148: a payment approved on a preference that was not expired, after the order was canceled. The canceled order is not invoiced, and the approved payment is recorded on it.
+     */
+    public function testApprovedForACanceledOrderIsRecordedWithoutInvoicingIt()
+    {
+        $this->order->method('getStatus')->willReturn(Order::STATE_CANCELED);
+        $this->order->expects($this->never())->method('prepareInvoice');
+        $this->payment->expects($this->never())->method('registerCaptureNotification');
+        $this->payment->expects($this->never())->method('registerVoidNotification');
+
+        $this->handle($this->response('approved', ['total_paid' => 115]));
+
+        $this->assertNull($this->payment->getIsTransactionApproved());
+        $this->assertPaymentDetails();
+    }
+
+    /**
      * @dataProvider deniedStatuses
      */
     public function testCancelledOrRejectedRegistersTheVoid(string $status)

@@ -347,6 +347,44 @@ class PaymentLookupTest extends TestCase
         );
     }
 
+    /**
+     * PSW-5148: PUT /checkout/preferences/{id}/expire answers 200 with a null body (and an action may answer
+     * with an empty one): the PUT succeeded and returns no data.
+     *
+     * @dataProvider emptyPutResponses
+     */
+    public function testPutAcceptsANullOrEmptyResponseBody(string $responseBody): void
+    {
+        $this->clientMock->expects($this->once())->method('post')
+            ->with(self::API_URL.'/checkout/preferences/pref-1/expire', '');
+        $this->mockResponse(200, $responseBody);
+
+        $this->assertSame([], $this->paymentLookup->put('/checkout/preferences/pref-1/expire', '', self::HEADERS));
+        $this->assertSame(200, $this->logged[0]['status']);
+        $this->assertNull($this->logged[0]['error']);
+    }
+
+    /**
+     * @return array
+     */
+    public function emptyPutResponses(): array
+    {
+        return [
+            'null body'  => ['null'],
+            'empty body' => [''],
+            'blank body' => [" \n"],
+        ];
+    }
+
+    public function testGetStillRejectsANullResponseBody(): void
+    {
+        $this->mockResponse(200, 'null');
+
+        $this->expectException(\UnexpectedValueException::class);
+
+        $this->paymentLookup->getPayment('1', self::HEADERS);
+    }
+
     public function testLoggerFailureDoesNotTurnASentPutIntoAFailure(): void
     {
         $loggerMock = $this->createMock(Logger::class);

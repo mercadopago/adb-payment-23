@@ -352,6 +352,30 @@ class CheckoutProTest extends TestCase
         $this->assertSame(['empty' => null], $this->resultData);
     }
 
+    /**
+     * PSW-5148: an order canceled before the payment deadline (by the admin, or with a preference that could not
+     * be expired) can still be paid. The approved notification of that payment is not dropped as an order
+     * already canceled: the child payment is added and the payment is read again on Mercado Pago, which records
+     * it on the order.
+     */
+    public function testAnApprovedNotificationForACanceledOrderIsStillFetched()
+    {
+        $controller = $this->buildController(CheckoutPro::class, '{"notification_id":"P-1"}');
+        $this->mpApiNotification->method('get')->willReturn($this->notificationData('approved'));
+        $order = $this->orderFor(Order::STATE_CANCELED);
+        $order->getPayment()->expects($this->once())->method('addTransaction');
+
+        $updatedOrder = $this->createMock(Order::class);
+        $updatedOrder->method('getIncrementId')->willReturn('000000010');
+        $updatedOrder->method('getState')->willReturn(Order::STATE_CANCELED);
+        $this->fetchStatus->expects($this->once())->method('fetchFromNotification')->with(10, 'P-1')
+            ->willReturn($updatedOrder);
+
+        $controller->execute();
+
+        $this->assertSame(200, $this->resultCode);
+    }
+
     public function testAddsTheChildPaymentsOfAPendingNotification()
     {
         $controller = $this->buildController(CheckoutPro::class, '{"notification_id":"P-1"}');
